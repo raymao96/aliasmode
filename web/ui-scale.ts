@@ -6,7 +6,7 @@ export type UiScaleChoice = (typeof UI_SCALE_OPTIONS)[number];
 
 export const DEFAULT_UI_SCALE: UiScaleChoice = 1;
 export const MIN_UI_SCALE: UiScaleChoice = UI_SCALE_OPTIONS[0];
-export const MAX_UI_SCALE: UiScaleChoice = UI_SCALE_OPTIONS[UI_SCALE_OPTIONS.length - 1];
+export const MAX_UI_SCALE: UiScaleChoice = UI_SCALE_OPTIONS[UI_SCALE_OPTIONS.length - 1]!;
 
 export function parseUiScale(raw: string | number | null | undefined): UiScaleChoice | null {
   if (raw == null) return null;

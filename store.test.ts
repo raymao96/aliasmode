@@ -788,7 +788,7 @@ test("trashing or deleting a profile returns its proxy to the pool unless anothe
 
   // Last active profile using the proxy is trashed: proxy returns to the pool.
   expect(store.trashProfile(p2.id)).toBe(true);
-  expect(store.listPoolProxies().map((entry) => entry.proxy)).toEqual([p1.proxy]);
+  expect(store.listPoolProxies().map((entry) => entry.proxy)).toEqual([p1.proxy!]);
 
   // Restoring a profile removes its proxy back out of the spare pool.
   expect(store.restoreProfile(p2.id)).toBe(true);
@@ -796,7 +796,7 @@ test("trashing or deleting a profile returns its proxy to the pool unless anothe
 
   // Direct delete of an active profile returns its unused proxy to the pool.
   expect(store.deleteProfile(p2.id)).toBe(true);
-  expect(store.listPoolProxies().map((entry) => entry.proxy)).toEqual([p1.proxy]);
+  expect(store.listPoolProxies().map((entry) => entry.proxy)).toEqual([p1.proxy!]);
 
   // Purging an already-trashed profile does not re-add a proxy the user manually removed from the pool.
   const [entry] = store.listPoolProxies();
