@@ -1,0 +1,201 @@
+name: Fork Build (macOS)
+
+# Lightweight macOS build workflow for personal forks:
+# - Requires zero custom secrets (uses ad-hoc signing + built-in GITHUB_TOKEN)
+# - Skips upstream's 2x updater-test builds and brittle AppleScript UI tests
+# - Trigger manually from Actions > Fork Build (macOS) > Run workflow, or push a v* tag
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: Target macOS architecture
+        type: choice
+        default: aarch64
+        options:
+          - aarch64
+          - x64
+          - both
+      publish_release:
+        description: Also attach the built .dmg and .app.tar.gz to a GitHub Release
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Tests & checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.21
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.89
+          components: rustfmt
+      - run: bun install --frozen-lockfile
+      - run: bun test
+      - run: bun run typecheck
+      - run: bun run i18n:locales:check
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - name: Resolve build matrix and app version
+        id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch="${{ inputs.arch || 'aarch64' }}"
+          case "$arch" in
+            aarch64)
+              matrix='[{"arch":"aarch64","runner":"macos-15","artifact":"aliasmode-macos-arm64"}]'
+              ;;
+            x64)
+              matrix='[{"arch":"x64","runner":"macos-15-intel","artifact":"aliasmode-macos-x64"}]'
+              ;;
+            both)
+              matrix='[{"arch":"aarch64","runner":"macos-15","artifact":"aliasmode-macos-arm64"},{"arch":"x64","runner":"macos-15-intel","artifact":"aliasmode-macos-x64"}]'
+              ;;
+            *)
+              echo "Unsupported arch: $arch"
+              exit 1
+              ;;
+          esac
+          version="$(jq -er .version src-tauri/tauri.conf.json)"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build macOS (${{ matrix.arch }})
+    needs: checks
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.checks.outputs.matrix) }}
+    env:
+      ARCH: ${{ matrix.arch }}
+      VERSION: ${{ needs.checks.outputs.version }}
+      BUNDLE: src-tauri/target/release/bundle
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.21
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.89
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: bun install --frozen-lockfile
+      - name: Build macOS app bundle
+        run: bun run desktop:prepare:macos && bunx tauri build --bundles app
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build disk image (.dmg)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$BUNDLE/dmg"
+          dmg="$BUNDLE/dmg/AliasMode_${VERSION}_${ARCH}.dmg"
+          venv="$RUNNER_TEMP/dmgbuild"
+          if python3 -m venv "$venv" &&
+            "$venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r src-tauri/macos/dmg-requirements.txt &&
+            "$venv/bin/dmgbuild" -s src-tauri/macos/dmg-settings.py \
+              -D app="$BUNDLE/macos/AliasMode.app" -D background=src-tauri/macos/dmg-background.png \
+              AliasMode "$dmg"; then
+            echo "dmgbuild created the styled disk image"
+          else
+            echo "::warning::dmgbuild failed; falling back to hdiutil"
+            stage="$RUNNER_TEMP/dmg-stage"
+            mkdir -p "$stage"
+            ditto "$BUNDLE/macos/AliasMode.app" "$stage/AliasMode.app"
+            ln -s /Applications "$stage/Applications"
+            for attempt in 1 2 3; do
+              hdiutil create -volname AliasMode -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg" && break
+              [[ "$attempt" == 3 ]] && exit 1
+              sleep 30
+            done
+          fi
+          hdiutil verify "$dmg"
+      - name: Verify bundle signatures and package files
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$BUNDLE/macos/AliasMode.app"
+          for file in aliasmode aliasmode-sidecar aliasmode-mcp; do
+            test -x "$app/Contents/MacOS/$file"
+          done
+          codesign --verify --deep --strict "$app"
+          codesign --verify --deep --strict "$app/Contents/Resources/firefox/AliasMode.app"
+
+          out="$RUNNER_TEMP/release"
+          mkdir -p "$out"
+          cp "$BUNDLE/dmg/AliasMode_${VERSION}_${ARCH}.dmg" "$out/"
+          tar -czf "$out/AliasMode_${VERSION}_${ARCH}.app.tar.gz" -C "$BUNDLE/macos" AliasMode.app
+          (cd "$out" && shasum -a 256 "AliasMode_${VERSION}_${ARCH}.app.tar.gz" "AliasMode_${VERSION}_${ARCH}.dmg" > "SHA256SUMS-macos-${ARCH}.txt")
+          cat "$out/SHA256SUMS-macos-${ARCH}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.temp }}/release/
+          retention-days: 14
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [checks, build]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.checks.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: aliasmode-macos-*
+          path: downloaded
+          merge-multiple: true
+      - name: Create or update GitHub Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          mv downloaded/AliasMode_* assets/
+          cat downloaded/SHA256SUMS-macos-*.txt > assets/SHA256SUMS-macos.txt
+          (cd assets && sha256sum --check --strict SHA256SUMS-macos.txt)
+
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+            title="AliasMode $tag (Fork)"
+            prerelease_flag=""
+          else
+            tag="fork-v${VERSION}-${GITHUB_RUN_NUMBER}"
+            title="AliasMode v${VERSION} (Fork #${GITHUB_RUN_NUMBER})"
+            prerelease_flag="--prerelease"
+          fi
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" assets/* --clobber
+          else
+            gh release create "$tag" assets/* \
+              --title "$title" \
+              --notes "Built from \`${GITHUB_SHA}\` via Fork Build (macOS). Ad-hoc signed: after copying \`AliasMode.app\` to \`/Applications\`, run \`xattr -dr com.apple.quarantine /Applications/AliasMode.app\` if macOS Gatekeeper blocks first launch." \
+              $prerelease_flag
+          fi
