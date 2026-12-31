@@ -19,7 +19,7 @@ on:
       publish_release:
         description: Also attach the built .dmg and .app.tar.gz to a GitHub Release
         type: boolean
-        default: false
+        default: true
   push:
     tags:
       - "v*"
