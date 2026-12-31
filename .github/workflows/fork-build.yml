@@ -165,6 +165,7 @@ jobs:
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
       VERSION: ${{ needs.checks.outputs.version }}
     steps:
       - uses: actions/download-artifact@v4
@@ -184,11 +185,11 @@ jobs:
           if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
             tag="${GITHUB_REF#refs/tags/}"
             title="AliasMode $tag (Fork)"
-            prerelease_flag=""
+            extra_flags=()
           else
             tag="fork-v${VERSION}-${GITHUB_RUN_NUMBER}"
             title="AliasMode v${VERSION} (Fork #${GITHUB_RUN_NUMBER})"
-            prerelease_flag="--prerelease"
+            extra_flags=(--prerelease --target "$GITHUB_SHA")
           fi
 
           if gh release view "$tag" >/dev/null 2>&1; then
@@ -197,5 +198,5 @@ jobs:
             gh release create "$tag" assets/* \
               --title "$title" \
               --notes "Built from \`${GITHUB_SHA}\` via Fork Build (macOS). Ad-hoc signed: after copying \`AliasMode.app\` to \`/Applications\`, run \`xattr -dr com.apple.quarantine /Applications/AliasMode.app\` if macOS Gatekeeper blocks first launch." \
-              $prerelease_flag
+              "${extra_flags[@]}"
           fi
