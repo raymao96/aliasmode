@@ -415,6 +415,8 @@ test("a change-IP link stays while a saved proxy or a profile, also one in Trash
   expect(store.listProxyLinkIds()).toEqual([used]);
   store.deleteProfile("p1");
   await list();
+  expect(store.listProxyLinkIds()).toEqual([used]);
+  await request("pool-remove", { keys: [`pool:${used}`] });
   expect(store.listProxyLinkIds()).toEqual([]);
 });
 

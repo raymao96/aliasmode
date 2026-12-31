@@ -774,3 +774,34 @@ test("a country that an earlier version saved with a check is the last known one
   store.close();
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("trashing or deleting a profile returns its proxy to the pool unless another active profile uses it", () => {
+  const store = memStore();
+  const p1 = parseExport(SAMPLE).profiles[0]!;
+  const p2 = { ...p1, id: "k1d0cd22" };
+  store.upsertProfile(p1);
+  store.upsertProfile(p2);
+
+  // Shared proxy: trashing one profile leaves the proxy active on the other, so it does not enter the pool.
+  expect(store.trashProfile(p1.id)).toBe(true);
+  expect(store.listPoolProxies()).toEqual([]);
+
+  // Last active profile using the proxy is trashed: proxy returns to the pool.
+  expect(store.trashProfile(p2.id)).toBe(true);
+  expect(store.listPoolProxies().map((entry) => entry.proxy)).toEqual([p1.proxy]);
+
+  // Restoring a profile removes its proxy back out of the spare pool.
+  expect(store.restoreProfile(p2.id)).toBe(true);
+  expect(store.listPoolProxies()).toEqual([]);
+
+  // Direct delete of an active profile returns its unused proxy to the pool.
+  expect(store.deleteProfile(p2.id)).toBe(true);
+  expect(store.listPoolProxies().map((entry) => entry.proxy)).toEqual([p1.proxy]);
+
+  // Purging an already-trashed profile does not re-add a proxy the user manually removed from the pool.
+  const [entry] = store.listPoolProxies();
+  store.removePoolProxies([entry!.id]);
+  expect(store.deleteProfile(p1.id)).toBe(true);
+  expect(store.listPoolProxies()).toEqual([]);
+  store.close();
+});

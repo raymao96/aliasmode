@@ -24,6 +24,7 @@ import type {
 import { completeProfileFingerprint, normalizeChromiumRuntime, normalizeProfileEngine } from "./firefox-config.ts";
 import { normalizeProfileHardware, normalizeProfileIdentity } from "./fingerprint.ts";
 import { normalizeProxySpec } from "./proxy.ts";
+import { proxyId } from "./proxy-pool.ts";
 import { assertSafeProfileId } from "./profile-id.ts";
 import { assertValidProfile } from "./profile-validation.ts";
 import { mergeCookies } from "./parse.ts";
@@ -635,22 +636,49 @@ export class ProfileStore {
     ).all();
   }
 
+  /** Return a profile's proxy to the spare pool when no active profile still uses it. */
+  private returnProxyToPoolIfUnused(proxy: ProxySpec | null): void {
+    if (!proxy) return;
+    const id = proxyId(proxy);
+    const stillUsed = this.db
+      .query<{ proxy_json: string | null; proxy_error: string | null }, []>(
+        `SELECT proxy_json, proxy_error FROM profiles WHERE trashed_at = 0 AND proxy_json IS NOT NULL`,
+      )
+      .all()
+      .some((row) => {
+        const stored = readStoredProxy(row.proxy_json, row.proxy_error);
+        return !!stored.proxy && !stored.error && proxyId(stored.proxy) === id;
+      });
+    if (!stillUsed) this.addPoolProxies([{ id, proxy }]);
+  }
+
   trashProfile(id: string): boolean {
     return this.transaction(() => {
+      const row = this.db.query<{ proxy_json: string | null; proxy_error: string | null }, [string]>(
+        `SELECT proxy_json, proxy_error FROM profiles WHERE id = ? AND trashed_at = 0`,
+      ).get(id);
       const changed = this.db.query(`UPDATE profiles SET trashed_at = ? WHERE id = ? AND trashed_at = 0`).run(Date.now(), id);
-      if (changed.changes) this.clearAgentTemporary(id);
+      if (changed.changes) {
+        this.clearAgentTemporary(id);
+        if (row) {
+          const stored = readStoredProxy(row.proxy_json, row.proxy_error);
+          if (stored.proxy && !stored.error) this.returnProxyToPoolIfUnused(stored.proxy);
+        }
+      }
       return changed.changes > 0;
     })();
   }
 
   restoreProfile(id: string): boolean {
     return this.transaction(() => {
-      const row = this.db.query<{ group: string }, [string]>(
-        `SELECT "group" FROM profiles WHERE id = ? AND trashed_at > 0`,
+      const row = this.db.query<{ group: string; proxy_json: string | null; proxy_error: string | null }, [string]>(
+        `SELECT "group", proxy_json, proxy_error FROM profiles WHERE id = ? AND trashed_at > 0`,
       ).get(id);
       if (!row) return false;
       this.db.query(`UPDATE profiles SET trashed_at = 0 WHERE id = ?`).run(id);
       this.registerGroup(row.group);
+      const stored = readStoredProxy(row.proxy_json, row.proxy_error);
+      if (stored.proxy && !stored.error) this.removePoolProxies([proxyId(stored.proxy)]);
       return true;
     })();
   }
@@ -712,10 +740,19 @@ export class ProfileStore {
 
   /** Delete a profile and its launch row. Returns true if a row was removed. */
   deleteProfile(id: string): boolean {
-    this.db.query(`DELETE FROM launches WHERE profile_id = ?`).run(id);
-    this.db.query(`DELETE FROM agent_temporary_profiles WHERE profile_id = ?`).run(id);
-    const res = this.db.query(`DELETE FROM profiles WHERE id = ?`).run(id);
-    return Number(res.changes) > 0;
+    return this.transaction(() => {
+      const row = this.db.query<{ proxy_json: string | null; proxy_error: string | null; trashed_at: number }, [string]>(
+        `SELECT proxy_json, proxy_error, trashed_at FROM profiles WHERE id = ?`,
+      ).get(id);
+      this.db.query(`DELETE FROM launches WHERE profile_id = ?`).run(id);
+      this.db.query(`DELETE FROM agent_temporary_profiles WHERE profile_id = ?`).run(id);
+      const res = this.db.query(`DELETE FROM profiles WHERE id = ?`).run(id);
+      if (Number(res.changes) > 0 && row && row.trashed_at === 0) {
+        const stored = readStoredProxy(row.proxy_json, row.proxy_error);
+        if (stored.proxy && !stored.error) this.returnProxyToPoolIfUnused(stored.proxy);
+      }
+      return Number(res.changes) > 0;
+    })();
   }
 
   markAgentTemporary(profileId: string): void {
