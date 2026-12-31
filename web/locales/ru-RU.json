@@ -1595,5 +1595,9 @@
   "Move to AliasMode Chromium": "Перенести в AliasMode Chromium",
   "Move to AliasMode Chromium ({count})": "Перенести в AliasMode Chromium ({count})",
   "Moved to AliasMode Chromium: {count}": "Перенесено в AliasMode Chromium: {count}",
-  "Move {count} profile(s) to the newer AliasMode Chromium? Each gets a new copy with its proxy, cookies, logins and extensions, and the old profile goes to Trash, where you can restore it. The old browser can open for a moment to save its latest logins. History, bookmarks and saved passwords of the old browser are not copied. A website may ask you to verify the new device.": "Перенести профили ({count}) в более новый AliasMode Chromium? Для каждого создаётся новая копия с прокси, cookies, входами и расширениями, а старый профиль перемещается в корзину, откуда его можно восстановить. Старый браузер может ненадолго открыться, чтобы сохранить последние входы. История, закладки и сохранённые пароли старого браузера не копируются. Сайт может попросить подтвердить новое устройство."
+  "Move {count} profile(s) to the newer AliasMode Chromium? Each gets a new copy with its proxy, cookies, logins and extensions, and the old profile goes to Trash, where you can restore it. The old browser can open for a moment to save its latest logins. History, bookmarks and saved passwords of the old browser are not copied. A website may ask you to verify the new device.": "Перенести профили ({count}) в более новый AliasMode Chromium? Для каждого создаётся новая копия с прокси, cookies, входами и расширениями, а старый профиль перемещается в корзину, откуда его можно восстановить. Старый браузер может ненадолго открыться, чтобы сохранить последние входы. История, закладки и сохранённые пароли старого браузера не копируются. Сайт может попросить подтвердить новое устройство.",
+  "Interface size": "Масштаб интерфейса",
+  "Scale text and controls across AliasMode. You can also press Cmd/Ctrl with +, - or 0.": "Масштабирует текст и элементы интерфейса AliasMode. Также можно использовать Cmd/Ctrl с +, - или 0.",
+  "Decrease interface size": "Уменьшить интерфейс",
+  "Increase interface size": "Увеличить интерфейс"
 }

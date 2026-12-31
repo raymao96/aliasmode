@@ -43,6 +43,19 @@ import { localeTimezoneMismatch } from "../profile-locale.ts";
 import { folderTree, folderScope, type FolderInfo } from "../folders.ts";
 import { THEME_KEY, readThemeChoice, themeCookie, type ThemeChoice } from "./theme.ts";
 import {
+  DEFAULT_UI_SCALE,
+  MAX_UI_SCALE,
+  MIN_UI_SCALE,
+  UI_SCALE_KEY,
+  UI_SCALE_OPTIONS,
+  formatUiScalePercent,
+  parseUiScale,
+  readUiScaleChoice,
+  stepUiScale,
+  uiScaleCookie,
+  type UiScaleChoice,
+} from "./ui-scale.ts";
+import {
   describeDesktopUpdateResult,
   parseDesktopUpdateResult,
   UPDATE_SUCCESS_SHOWN_KEY,
@@ -269,6 +282,14 @@ function readTheme(): ThemeChoice {
   try { cookies = document.cookie; } catch {}
   try { stored = localStorage.getItem(THEME_KEY); } catch {}
   return readThemeChoice(cookies, stored);
+}
+
+function readUiScale(): UiScaleChoice {
+  let cookies = "";
+  let stored: string | null = null;
+  try { cookies = document.cookie; } catch {}
+  try { stored = localStorage.getItem(UI_SCALE_KEY); } catch {}
+  return readUiScaleChoice(cookies, stored);
 }
 
 const SIDEBAR_KEY = "aliasmode.shell.sidebarCollapsed";
@@ -1691,6 +1712,7 @@ function App() {
   const [railForced, setRailForced] = useState(readRailForced);
   const [tableScrolled, setTableScrolled] = useState(false);
   const [theme, setTheme] = useState<ThemeChoice>(readTheme);
+  const [uiScale, setUiScale] = useState<UiScaleChoice>(readUiScale);
   /** What each row is doing now. A close that starts during an open replaces it, so only the newest action ends the state. */
   const [busy, setBusy] = useState<Record<string, RowAction>>({});
   const rowActions = useRef(new Map<string, RowAction>());
@@ -3112,6 +3134,45 @@ function App() {
     writeSetting(THEME_KEY, choice);
     try { document.cookie = themeCookie(choice); } catch {}
   };
+  const chooseUiScale = (choice: UiScaleChoice) => {
+    setUiScale(choice);
+    writeSetting(UI_SCALE_KEY, String(choice));
+    try { document.cookie = uiScaleCookie(choice); } catch {}
+  };
+  useEffect(() => {
+    let cancelled = false;
+    const applyFallbackZoom = (scale: UiScaleChoice) => {
+      if (cancelled) return;
+      document.documentElement.style.zoom = scale === DEFAULT_UI_SCALE ? "" : String(scale);
+    };
+    const invoke = desktopInvoke();
+    if (invoke) {
+      document.documentElement.style.zoom = "";
+      void invoke("set_ui_zoom", { scale: uiScale }).catch(() => {
+        applyFallbackZoom(uiScale);
+      });
+    } else {
+      applyFallbackZoom(uiScale);
+    }
+    return () => { cancelled = true; };
+  }, [uiScale]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (event.key === "+" || event.key === "=" || event.code === "NumpadAdd") {
+        event.preventDefault();
+        chooseUiScale(stepUiScale(uiScale, 1));
+      } else if (event.key === "-" || event.key === "_" || event.code === "NumpadSubtract") {
+        event.preventDefault();
+        chooseUiScale(stepUiScale(uiScale, -1));
+      } else if (event.key === "0" || event.code === "Numpad0") {
+        event.preventDefault();
+        chooseUiScale(DEFAULT_UI_SCALE);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [uiScale]);
   const [servicesSettingErr, setServicesSettingErr] = useState("");
   const showServices = async (shown: boolean) => {
     setServicesSettingErr("");
@@ -5860,6 +5921,50 @@ function App() {
                   ))}
                 </select>
               </label>
+              <div className="fld">
+                <span>{t("Interface size")}</span>
+                <div className="ui-scale-control">
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={uiScale <= MIN_UI_SCALE}
+                    aria-label={t("Decrease interface size")}
+                    onClick={() => chooseUiScale(stepUiScale(uiScale, -1))}
+                  >−</button>
+                  <select
+                    className="select"
+                    aria-label={t("Interface size")}
+                    value={String(uiScale)}
+                    onChange={(event) => {
+                      const next = parseUiScale(event.target.value);
+                      if (next !== null) chooseUiScale(next);
+                    }}
+                  >
+                    {UI_SCALE_OPTIONS.map((option) => (
+                      <option key={option} value={String(option)}>
+                        {option === DEFAULT_UI_SCALE
+                          ? `${formatUiScalePercent(option)} (${t("Default")})`
+                          : formatUiScalePercent(option)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={uiScale >= MAX_UI_SCALE}
+                    aria-label={t("Increase interface size")}
+                    onClick={() => chooseUiScale(stepUiScale(uiScale, 1))}
+                  >+</button>
+                  {uiScale !== DEFAULT_UI_SCALE && (
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      onClick={() => chooseUiScale(DEFAULT_UI_SCALE)}
+                    >{t("Reset to default")}</button>
+                  )}
+                </div>
+                <small>{t("Scale text and controls across AliasMode. You can also press Cmd/Ctrl with +, - or 0.")}</small>
+              </div>
               {appMode && <label className="extchk">
                 <input type="checkbox" checked={!appMode.servicesHidden} onChange={(event) => void showServices(event.target.checked)} />
                 <span>{t("Show Services in the sidebar")}</span>

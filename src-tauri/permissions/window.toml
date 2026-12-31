@@ -2,3 +2,8 @@
 identifier = "allow-raise-window"
 description = "Allows the AliasMode UI to bring a running browser window to the front."
 commands.allow = ["raise_window", "tile_windows"]
+
+[[permission]]
+identifier = "allow-ui-zoom"
+description = "Allows the AliasMode UI to adjust the desktop window zoom level."
+commands.allow = ["set_ui_zoom"]

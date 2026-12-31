@@ -275,6 +275,23 @@ fn present_import_result(app: &tauri::AppHandle, ok: bool, message: &str) {
         .blocking_show();
 }
 
+/// Adjusts the desktop webview zoom factor so users can scale text and controls across the UI.
+#[tauri::command]
+fn set_ui_zoom(
+    window: tauri::WebviewWindow,
+    origin: tauri::State<'_, CredentialOrigin>,
+    scale: f64,
+) -> Result<(), String> {
+    credentials::authorize(&window, &origin)?;
+    if !scale.is_finite() {
+        return Err("Zoom scale must be finite".into());
+    }
+    let clamped = scale.clamp(0.85, 1.5);
+    window
+        .set_zoom(clamped)
+        .map_err(|error| format!("Failed to set zoom: {error}"))
+}
+
 /// Brings the browser window of `pid` to the front on Windows. Firefox's own raise only restores
 /// a minimized window, and Windows lets only the active app move another app's window forward;
 /// this app is active while the user clicks "Bring to front".
@@ -762,6 +779,7 @@ pub fn run() {
             credential_get,
             credential_set,
             credential_delete,
+            set_ui_zoom,
             raise_window,
             tile_windows,
             pick_storage_directory,
@@ -932,6 +950,7 @@ pub fn run() {
                     .permission("allow-script-capability")
                     .permission("allow-update-bridge")
                     .permission("allow-raise-window")
+                    .permission("allow-ui-zoom")
                     .permission("allow-close-to-tray")
                     .permission("allow-storage-picker"),
             ) {

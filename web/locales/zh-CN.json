@@ -1595,5 +1595,9 @@
   "Move to AliasMode Chromium": "迁移到 AliasMode Chromium",
   "Move to AliasMode Chromium ({count})": "迁移到 AliasMode Chromium（{count}）",
   "Moved to AliasMode Chromium: {count}": "已迁移到 AliasMode Chromium：{count}",
-  "Move {count} profile(s) to the newer AliasMode Chromium? Each gets a new copy with its proxy, cookies, logins and extensions, and the old profile goes to Trash, where you can restore it. The old browser can open for a moment to save its latest logins. History, bookmarks and saved passwords of the old browser are not copied. A website may ask you to verify the new device.": "将 {count} 个环境迁移到较新的 AliasMode Chromium？每个环境都会生成一个新副本，保留代理、Cookie、登录状态和扩展；旧环境会移到回收站，可随时恢复。旧浏览器可能会短暂打开，以保存最新的登录状态。旧浏览器中的历史记录、书签和已保存的密码不会复制。网站可能会要求您验证新设备。"
+  "Move {count} profile(s) to the newer AliasMode Chromium? Each gets a new copy with its proxy, cookies, logins and extensions, and the old profile goes to Trash, where you can restore it. The old browser can open for a moment to save its latest logins. History, bookmarks and saved passwords of the old browser are not copied. A website may ask you to verify the new device.": "将 {count} 个环境迁移到较新的 AliasMode Chromium？每个环境都会生成一个新副本，保留代理、Cookie、登录状态和扩展；旧环境会移到回收站，可随时恢复。旧浏览器可能会短暂打开，以保存最新的登录状态。旧浏览器中的历史记录、书签和已保存的密码不会复制。网站可能会要求您验证新设备。",
+  "Interface size": "界面大小",
+  "Scale text and controls across AliasMode. You can also press Cmd/Ctrl with +, - or 0.": "全局缩放 AliasMode 的文字与界面元素，也可以使用 Cmd/Ctrl 搭配 +、- 或 0 快速调整。",
+  "Decrease interface size": "缩小界面",
+  "Increase interface size": "放大界面"
 }

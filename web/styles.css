@@ -2079,3 +2079,6 @@ button.access-twist:hover:not(:disabled) { color: var(--ink); background: var(--
 .script-profile > span:nth-child(2) { font-weight: 550; }
 .script-profile small { grid-column: 1 / -1; color: var(--danger-ink); }.script-profile small.warning { color: var(--warn-ink); }
 @media (max-width: 700px) { .scripts-layout { grid-template-columns: 1fr; }.scripts-library-search { align-items: stretch; flex-direction: column; }.schedule-list .script-row { grid-template-columns: minmax(0, 1fr); }.schedule-list .script-actions { grid-column: 1; grid-row: auto; margin-top: 6px; } }
+.ui-scale-control { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ui-scale-control > .btn { min-width: 32px; justify-content: center; padding: 0 10px; }
+.ui-scale-control > .select { width: auto; min-width: 132px; }
