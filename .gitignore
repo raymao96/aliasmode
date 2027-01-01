@@ -37,3 +37,14 @@ extensions/
 
 # Gate results (scripts/gates): never in git, the repo is public
 /results/
+
+# Bun build temporary binaries
+*.bun-build
+
+# macOS & local updater signing artifacts
+.DS_Store
+*.app.tar.gz
+*.app.tar.gz.sig
+*.sig
+*.key
+.tauri/

@@ -8,6 +8,7 @@ mod storage_location;
 mod tray;
 mod update_attempt;
 mod update_download;
+mod window_state;
 
 use credentials::{credential_delete, credential_get, credential_set, CredentialOrigin};
 use rand::random;
@@ -41,7 +42,7 @@ const ALLOWED_EXTERNAL_URLS: [&str; 17] = [
     "https://t.me/aliasmode",
     "https://t.me/aliasmodeZH",
     "https://t.me/aliasmodeRU",
-    "https://github.com/aliasmode/aliasmode",
+    "https://github.com/raymao96/aliasmode",
     "https://xreacher.com/",
     "https://xreacher.com/?utm_source=aliasmode&utm_medium=app&utm_campaign=outreach&utm_content=profile-editor",
     "https://platform.openai.com/api-keys",
@@ -280,16 +281,91 @@ fn present_import_result(app: &tauri::AppHandle, ok: bool, message: &str) {
 fn set_ui_zoom(
     window: tauri::WebviewWindow,
     origin: tauri::State<'_, CredentialOrigin>,
+    window_state: tauri::State<'_, window_state::WindowState>,
     scale: f64,
+    resize_window: Option<bool>,
 ) -> Result<(), String> {
     credentials::authorize(&window, &origin)?;
     if !scale.is_finite() {
         return Err("Zoom scale must be finite".into());
     }
-    let clamped = scale.clamp(0.85, 1.5);
+    let prev = window_state.snapshot();
+    let clamped = window_state::clamp_scale(scale);
     window
         .set_zoom(clamped)
-        .map_err(|error| format!("Failed to set zoom: {error}"))
+        .map_err(|error| format!("Failed to set zoom: {error}"))?;
+
+    let should_resize = resize_window.unwrap_or(true);
+    let is_maximized = window.is_maximized().unwrap_or(false);
+    let is_fullscreen = window.is_fullscreen().unwrap_or(false);
+
+    if should_resize && !is_maximized && !is_fullscreen && (clamped - prev.scale).abs() > 0.0001 {
+        let min_size = window_state::min_inner_size(clamped);
+        let _ = window.set_min_size(Some(tauri::LogicalSize::new(
+            min_size.width,
+            min_size.height,
+        )));
+
+        let scale_factor = window.scale_factor().unwrap_or(1.0);
+        let work_area = window.current_monitor().ok().flatten().map(|monitor| {
+            let monitor_scale = monitor.scale_factor();
+            let area_scale = if monitor_scale.is_finite() && monitor_scale > 0.0 {
+                monitor_scale
+            } else {
+                scale_factor
+            };
+            let area = monitor.work_area();
+            let pos = area.position.to_logical::<f64>(area_scale);
+            let size = area.size.to_logical::<f64>(area_scale);
+            window_state::LogicalRect {
+                x: pos.x,
+                y: pos.y,
+                width: size.width,
+                height: size.height,
+            }
+        });
+
+        let current_size = window
+            .inner_size()
+            .ok()
+            .map(|size| size.to_logical::<f64>(scale_factor));
+        let (base_w, base_h) = current_size
+            .map(|s| (s.width, s.height))
+            .unwrap_or((prev.width, prev.height));
+
+        let next = window_state::scaled_window_size(base_w, base_h, prev.scale, clamped, work_area);
+        let _ = window.set_size(tauri::LogicalSize::new(next.width, next.height));
+
+        if let (Some(area), Ok(pos)) = (work_area, window.outer_position()) {
+            let logical_pos = pos.to_logical::<f64>(scale_factor);
+            let outer_size = window
+                .outer_size()
+                .ok()
+                .map(|s| s.to_logical::<f64>(scale_factor))
+                .unwrap_or(tauri::LogicalSize::new(next.width, next.height));
+            let (cx, cy) = window_state::clamp_window_position(
+                logical_pos.x,
+                logical_pos.y,
+                outer_size.width,
+                outer_size.height,
+                area,
+            );
+            if (cx - logical_pos.x).abs() > 0.5 || (cy - logical_pos.y).abs() > 0.5 {
+                let _ = window.set_position(tauri::LogicalPosition::new(cx, cy));
+            }
+        }
+
+        window_state.set_size_and_scale(next.width, next.height, clamped);
+    } else {
+        let min_size = window_state::min_inner_size(clamped);
+        let _ = window.set_min_size(Some(tauri::LogicalSize::new(
+            min_size.width,
+            min_size.height,
+        )));
+        window_state.set_scale(clamped);
+    }
+    let _ = window_state.flush();
+    Ok(())
 }
 
 /// Brings the browser window of `pid` to the front on Windows. Firefox's own raise only restores
@@ -608,7 +684,7 @@ mod tests {
             "https://t.me/aliasmode",
             "https://t.me/aliasmodeZH",
             "https://t.me/aliasmodeRU",
-            "https://github.com/aliasmode/aliasmode",
+            "https://github.com/raymao96/aliasmode",
             "https://xreacher.com/",
             "https://xreacher.com/?utm_source=aliasmode&utm_medium=app&utm_campaign=outreach&utm_content=profile-editor",
             "https://nobleproxy.com/t/aliasmode?src=sidebar-cart",
@@ -940,6 +1016,10 @@ pub fn run() {
             app.manage(CredentialOrigin(origin.clone()));
             app.manage(sidecar.clone());
             app.manage(tray::TrayState::new(&default_data_dir));
+            let saved_window_state = window_state::WindowState::new(&default_data_dir);
+            let initial_window = saved_window_state.snapshot();
+            let initial_min = window_state::min_inner_size(initial_window.scale);
+            app.manage(saved_window_state);
             if let Err(error) = app.add_capability(
                 CapabilityBuilder::new(format!("loopback-{port}"))
                     .local(false)
@@ -976,8 +1056,8 @@ pub fn run() {
             let webview_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title("AliasMode")
                 .visible(!background)
-                .inner_size(1280.0, 800.0)
-                .min_inner_size(960.0, 640.0)
+                .inner_size(initial_window.width, initial_window.height)
+                .min_inner_size(initial_min.width, initial_min.height)
                 .on_page_load(move |window, payload| {
                     if !matches!(payload.event(), PageLoadEvent::Finished) {
                         return;
@@ -1045,6 +1125,32 @@ pub fn run() {
                 Err(error) => return Err(error.into()),
             };
 
+            let _ = window.set_zoom(initial_window.scale);
+            {
+                let resize_window = window.clone();
+                let resize_app = app.handle().clone();
+                window.on_window_event(move |event| match event {
+                    tauri::WindowEvent::Resized(size) => {
+                        if resize_window.is_maximized().unwrap_or(false)
+                            || resize_window.is_fullscreen().unwrap_or(false)
+                            || resize_window.is_minimized().unwrap_or(false)
+                        {
+                            return;
+                        }
+                        if let Some(state) = resize_app.try_state::<window_state::WindowState>() {
+                            let sf = resize_window.scale_factor().unwrap_or(1.0);
+                            let logical = size.to_logical::<f64>(sf);
+                            state.update_size(logical.width, logical.height);
+                        }
+                    }
+                    tauri::WindowEvent::CloseRequested { .. } => {
+                        if let Some(state) = resize_app.try_state::<window_state::WindowState>() {
+                            let _ = state.flush();
+                        }
+                    }
+                    _ => {}
+                });
+            }
             tray::install(app.handle());
             shutdown::install_close_handler(app.handle().clone(), window.clone(), sidecar, origin);
             if app.state::<RevealRequested>().0.load(Ordering::Acquire) {
@@ -1080,6 +1186,9 @@ pub fn run() {
             }
         }
         tauri::RunEvent::Exit => {
+            if let Some(state) = app.try_state::<window_state::WindowState>() {
+                let _ = state.flush();
+            }
             if let Some(runtime) = app.try_state::<runtime_descriptor::RuntimeDescriptorState>() {
                 let _ = runtime.remove_owned();
             }

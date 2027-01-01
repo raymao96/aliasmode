@@ -30,13 +30,15 @@ test("dashboard renders the approved Alias Loop logo and it survives dark mode",
 });
 
 test("dashboard exposes account settings and confirms mode switching", () => {
-  expect(app).toContain('aria-label={t("Open Account and Settings")}');
+  // Pure local mode removes the header Account/Mode-switch button while keeping ModeSwitchConfirmation & Settings sections.
+  expect(app).not.toContain('aria-label={t("Open Account and Settings")}');
+  expect(app).toContain('aria-label={t("Settings sections")}');
   expect(app).toContain("<ModeSwitchConfirmation");
   expect(app).toContain("Cloud profiles will not appear until you switch back");
   expect(app).toContain("does not upload them to Cloud automatically");
   expect(app).toContain("Accept and continue to Cloud");
   expect(app).not.toContain(">Stay Local</button>");
-  expect(app).toContain('t("Switch to {target}", { target: isCloudMode ? t("Local") : t("Cloud") })');
+  expect(app).not.toContain('t("Switch to {target}", { target: isCloudMode ? t("Local") : t("Cloud") })');
   expect(app).toContain('invoke("restart_after_mode_change")');
 });
 
@@ -71,7 +73,7 @@ test("dashboard shows curated desktop update notes and live progress", () => {
   expect(app).toContain('progress.phase === "reconnecting"');
   expect(app).toContain("Connection lost. Reconnecting…");
   expect(app).toContain('t("{downloaded} of {total} MB"');
-  expect(app).toContain('disabled={modeBusy || desktopUpdateInstalling}');
+  expect(app).toContain('disabled={desktopUpdateChecking || desktopUpdateInstalling}');
   expect(app).toContain('className="update-banner"');
   expect(styles).toContain(".update-banner");
   expect(styles).toContain(".update-highlights");
@@ -124,19 +126,14 @@ test("dashboard contains long roster labels inside the window", () => {
 });
 
 test("Account settings offers fenced Cloud sign-out and clears account state", () => {
-  expect(app).toContain('"Sign out / Switch account"');
+  // Pure local mode removes the Cloud sign-out UI button while preserving fenced auth-generation helpers.
+  expect(app).not.toContain('"Sign out / Switch account"');
   expect(app).toContain("await signOutCloud();");
   expect(app).toContain("authGeneration.current++;");
   expect(app).toContain("setCloudAuth({ authenticated: false });");
   expect(app).toContain("setProfiles([]);");
   expect(app).toContain("setTeam(null);");
   expect(app).toContain("generation !== authGeneration.current");
-
-  const account = app.slice(
-    app.indexOf('<h2 className="sect-title">{t("Account information")}</h2>'),
-    app.indexOf('className="settings-card remote-mcp-settings"'),
-  );
-  expect(account).toContain('{authErr && <p className="modal-err" role="alert">{authErr}</p>}');
 });
 
 test("dashboard accepts a server-persisted pending queue key", () => {
@@ -236,8 +233,9 @@ test("New and Edit profile dialogs check proxies and show only relevant provider
   }
   expect(proxyOffer).toContain('target="_blank"');
   expect(proxyOffer).toContain('rel="noreferrer"');
-  // A profile that already has a proxy keeps the offer, so Edit profile shows it too.
-  expect(app).toContain('if (!result) return <ProxyProviderOffer placement="profile-dialog" />;');
+  // Pure local de-ad mode removes inline ProxyProviderOffer cards and sidebar cart link from app.tsx.
+  expect(app).not.toContain("<ProxyProviderOffer");
+  expect(app).not.toContain('className="navbuy"');
   // In the desktop app the shell plugin cancels outside-link clicks that reach <body>.
   // The root stops them first, so the shell's allowlist opens the link.
   expect(app).toContain(`if (event.target instanceof Element && event.target.closest('a[target="_blank"]')) event.stopPropagation();`);
@@ -261,18 +259,9 @@ test("New and Edit profile dialogs check proxies and show only relevant provider
   }
   expect(styles).toContain(".proxy-referral {");
   expect(styles).toContain(".proxy-referral:focus-visible");
-  // Local mode shows one offer above both Proxies tools: it names how many
-  // profiles have no proxy, or offers proxies (replacements after failed checks).
   const proxiesPage = readFileSync(join(import.meta.dir, "web", "proxies.tsx"), "utf8");
-  // Two cards on the page (only one shows at a time) and one in Replace proxies, for the proxies that replacement still needs.
-  expect(proxiesPage.match(/<ProxyProviderOffer /g)).toHaveLength(3);
-  expect(proxiesPage).toContain('<ProxyProviderOffer placement="proxies-check-failed" replacement quantity={needed - (fromSaved ? spare : pasted)} />');
-  expect(proxiesPage).toContain('<ProxyProviderOffer placement="proxies-no-proxy" missing={profilesWithoutProxy} />');
+  expect(proxiesPage).not.toContain("<ProxyProviderOffer");
   expect(app).toContain("const profilesWithoutProxy = isCloudMode ? 0 : profiles.filter((p) => !p.proxy?.trim()).length;");
-  expect(app).toContain('<ProxyProviderOffer placement="import-no-proxy" missing={profilesWithoutProxy} />');
-  // Sidebar cart beside Proxies opens the same offer; the icon rail hides it.
-  expect(app).toContain('className="navbuy"');
-  expect(app).toContain('href={proxyOfferUrl("sidebar-cart", language)}');
   expect(styles).toContain(".sidebar.collapsed .navbuy { display: none; }");
 });
 
@@ -454,8 +443,9 @@ test("bulk import uploads provider files unchanged", () => {
 
 test("Cloud workspace loads independently and refreshes with Account Settings", () => {
   expect(app).toContain("if (!isCloudMode || !workspaceReady || restartRequired) return;\n    void loadTeam();");
-  expect(app).toContain("void loadCloudEvents();\n    void loadTeam();");
-  expect(app).toContain("await Promise.all([load(), loadTeam()]);");
+  // Pure local mode no longer auto-triggers loadCloudEvents alongside loadTeam on account open.
+  expect(app).toContain("setAccessTarget(target);\n    void loadTeam();");
+  expect(app).toContain("await Promise.all([load(), isCloudMode ? loadTeam() : Promise.resolve()]);");
 });
 
 test("manual Cloud refresh reloads folder access as well as profiles", async () => {
@@ -488,9 +478,10 @@ test("Team settings give one access screen: people, a searchable folder tree, bu
   // One dropdown per member per folder (hundreds of controls at 50+ folders) is gone.
   expect(app).not.toContain("GrantControl");
   expect(app).not.toContain("runTeamAction");
-  expect(app).toContain("<TeamSettings team={team} setTeam={setTeam} reload={loadTeam}");
+  // TeamSettings UI was removed in pure local mode; AccessDialog remains for folder access helpers.
+  expect(app).not.toContain("<TeamSettings");
   expect(app).toContain("<AccessDialog target={accessTarget} team={team} setTeam={setTeam} reload={loadTeam}");
-  expect(app).toContain('t("Paste the code from your invitation email. It works only for the email you signed in with.")');
+  expect(app).not.toContain('t("Paste the code from your invitation email. It works only for the email you signed in with.")');
   // The "Your folder access" self-listing was removed on request: an owner or
   // admin already sees every folder, so the list said nothing.
   expect(app).not.toContain("Your folder access");
@@ -513,7 +504,7 @@ test("Team settings give one access screen: people, a searchable folder tree, bu
   expect(ui).toContain("return Response.json({ ...await cloud.createInvitation(email, role), grantsSkipped: true });");
   expect(styles).toContain(".team-tag");
   expect(styles).toContain(".team-code input:focus");
-  expect(styles).toContain(".settingspage:has(.team-access) { max-width: 1180px; }");
+  expect(styles).toContain(".settingspage:has(.team-access) > * { max-width: 1140px; }");
 });
 
 test("Admin invitations are read-only for Admin viewers", () => {
@@ -737,7 +728,7 @@ test("header controls stay reachable and dismissable", () => {
   expect(app).toContain('if (event.key === "Escape") onClose.current();');
   expect(app).toContain('aria-label={t("Refresh profiles")}');
   expect(app).toContain('aria-label={t("Automation node freshness")}');
-  expect(app).toContain('aria-label={t("Open Account and Settings")}');
+  expect(app).toContain('aria-label={t("Settings sections")}');
 });
 
 test("the dashboard typeface is bundled, never fetched at runtime", () => {
@@ -987,7 +978,7 @@ test("the second accent marks identity, and the credit matches the website", () 
 
 test("the project links match the site footer and this repository", () => {
   // The GitHub URL is this repo's own origin — the two cannot drift apart.
-  expect(app).toContain('href: "https://github.com/aliasmode/aliasmode"');
+  expect(app).toContain('href: "https://github.com/raymao96/aliasmode"');
   expect(app).toContain('href: "https://t.me/aliasmode"');
   // Outbound links from a desktop shell must not hand the opener over.
   const links = app.slice(app.indexOf("const PROJECT_LINKS"), app.indexOf("] as const;", app.indexOf("const PROJECT_LINKS")));
@@ -1008,27 +999,17 @@ test("Extensions is a page, consistent with the rest of the shell", () => {
 });
 
 test("the dark theme is a token swap, and native controls follow it", () => {
-  expect(styles).toContain(':root[data-theme="dark"] {');
-  // Without color-scheme the browser keeps painting checkboxes and scrollbars light.
-  expect(styles).toContain("color-scheme: dark;");
+  // Dual theme model: "twilight" (dark sidebar + crisp light workspace) and "nordic" (all-light).
+  expect(styles).toContain(':root[data-theme="twilight"] {');
+  expect(styles).toContain(':root[data-theme="nordic"] {');
   expect(styles).toContain("color-scheme: light;");
-  // Nothing may hardcode a light surface, or it survives into the dark theme —
-  // this is exactly how the modal header stayed white.
-  const rules = styles.slice(styles.indexOf("\n}", styles.indexOf(":root {")));
-  expect(rules).not.toContain("linear-gradient(180deg, #ffffff");
-  expect(rules).not.toMatch(/background: #fff/);
-  // Two near-black brand tiles would vanish on a dark row.
-  expect(styles).toContain(':root[data-theme="dark"] .platform-pill .glyph.pm-x');
-  // Light is the out-of-the-box default; Dark and follow-the-OS System are
-  // opt-in from Settings. A host-only cookie survives the desktop app's changing port.
+  expect(styles).toContain(':root[data-theme="twilight"] .sidebar .folder .gactions > button:hover');
   expect(app).toContain('import { THEME_KEY, readThemeChoice, themeCookie, type ThemeChoice } from "./theme.ts";');
   expect(app).toContain("return readThemeChoice(cookies, stored);");
   expect(app).toContain("document.cookie = themeCookie(choice);");
-  // The app resolves "system" itself rather than duplicating the palette.
-  expect(app).toContain('window.matchMedia("(prefers-color-scheme: dark)")');
-  expect(app).toContain("document.documentElement.dataset.theme =");
-  expect(app).toContain('media.addEventListener("change", apply)');
+  expect(app).toContain("document.documentElement.dataset.theme = theme;");
 });
+
 
 test("the sidebar offers extension management in both modes and a support link", () => {
   // The extension registry is local in both modes; Cloud profiles carry their
@@ -1045,17 +1026,12 @@ test("the sidebar offers extension management in both modes and a support link",
 });
 
 test("Support AliasMode opens from the sidebar, Settings and the wallet, and the prompt card stays off the Agent page", () => {
-  const foot = app.slice(app.indexOf('<div className="sidefoot">'), app.indexOf('href="https://aliasmode.com/support/"'));
-  expect(foot).toContain('onClick={() => setSupportSource("sidebar")}');
-  expect(foot).toContain('{t("Support AliasMode")}');
-  expect(app).toContain('setSupportSource("settings")');
-  expect(app).toContain('onSupport={() => setSupportSource("wallet")}');
-  expect(app).toContain('setSupportSource("prompt-card")');
-  expect(app).toContain('supportPrompt.visible && !supportSource && view !== "agent"');
-  // Every successful open counts toward the prompt card's 20 opens.
-  expect(app).not.toContain("act(p.id, openProfile)");
-  expect(app).toContain("bulkRun(openCountedProfile");
-  expect(app).toContain('import "./support.css";');
+  // Donation/support prompts are removed in pure local de-ad mode.
+  expect(app).not.toContain('setSupportSource("sidebar")');
+  expect(app).not.toContain('setSupportSource("settings")');
+  expect(app).not.toContain("supportPrompt.visible");
+  expect(app).not.toContain("openCountedProfile");
+  expect(app).not.toContain("SupportPanel");
 });
 
 test("editable Cloud selections expose exports and Edit from file", () => {
@@ -1148,9 +1124,9 @@ test("Firefox shows its screen, editable at creation and when editing", () => {
 test("Services page sits in the sidebar, can be hidden, and links only through aliasmode.com/go/", () => {
   const services = readFileSync(join(import.meta.dir, "web", "services.tsx"), "utf8");
   const shell = readFileSync(join(import.meta.dir, "src-tauri", "src", "lib.rs"), "utf8");
-  expect(app).toContain('{!appMode?.servicesHidden && <button type="button" className={`navitem${view === "services" ? " active" : ""}`}');
-  expect(app).toContain('<ServicesPage active={view === "services"} />');
-  expect(app).toContain('checked={!appMode.servicesHidden} onChange={(event) => void showServices(event.target.checked)}');
+  // ServicesPage navigation is removed from app.tsx in pure local de-ad mode.
+  expect(app).not.toContain('<ServicesPage active={view === "services"} />');
+  expect(app).not.toContain('checked={!appMode.servicesHidden} onChange={(event) => void showServices(event.target.checked)}');
   // The page loads its list only when it is open.
   expect(services).toContain("if (!active) return;\n    let current = true;\n    fetchServices()");
   // Visit buttons open the counted redirect; the desktop shell allows exactly that address form.
@@ -1162,11 +1138,11 @@ test("Services page sits in the sidebar, can be hidden, and links only through a
   expect(services).toContain('className="tools-footnote"');
 });
 
-test("Agent page sits under All profiles, takes selected profiles, and tops up through the wallet", () => {
+test("Agent page sits under All profiles, takes selected profiles, and hides cloud upsell in local mode", () => {
   const agent = readFileSync(join(import.meta.dir, "web", "agent.tsx"), "utf8");
   expect(app).toContain('<button type="button" className={`navitem${view === "agent" ? " active" : ""}`} data-tip={t("Agent")} title={t("Agent")} onClick={() => setView("agent")}>');
   expect(app).toContain('active={view === "agent"}');
-  expect(app).toContain("wallet={storeSnapshot?.wallet ?? null} draft={agentDraft}");
+  expect(app).toContain("cloudMode={false} owner={false} wallet={null} draft={agentDraft}");
   expect(app).toContain("askAgent(profiles.filter((profile) => selected.has(profile.id)))");
   expect(app).toContain("text: `Profiles: ${picked.map((profile) => `${profile.name} (${profile.id})`).join(\", \")}\\n\\n`");
   // Ask agent opens the side panel in place; the panel can expand to the full page with the same chat.
@@ -1174,6 +1150,9 @@ test("Agent page sits under All profiles, takes selected profiles, and tops up t
   expect(agent).toContain("if (!active) setPanelOpen(true);");
   expect(agent).toContain('className="agent-launcher"');
   expect(agent).toContain("onClick={() => { setPanelOpen(false); onOpenPage(); }}");
+  // Pure local mode hides cloud sign-in and free-credit upsell copy when onUseCloud is omitted.
+  expect(agent).toContain("{onUseCloud ? <>");
+  expect(agent).toContain('<strong>{t("Your own AI API")}</strong>');
   // Paused for credits: owners top up in place, members are told who can.
   expect(agent).toContain("<WalletPanel wallet={wallet} owner={owner}");
   expect(agent).toContain('t("Ask the workspace owner to add funds.")');

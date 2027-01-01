@@ -1,6 +1,5 @@
-import { useContext, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "./i18n.tsx";
-import { CartIcon, ProxyStoreContext, proxyOfferUrl } from "./proxy-offer.tsx";
 
 /** What the reminder needs to know about a profile in the list. */
 export interface NoProxyCandidate { proxy: string | null; proxyError?: string; proxyUnknown?: boolean }
@@ -19,8 +18,7 @@ export function NoProxyReminder({ names, onContinue, onAdd, onClose }: {
   onAdd?: (never: boolean) => void;
   onClose: (never: boolean) => void;
 }) {
-  const { t, language } = useTranslation();
-  const openStore = useContext(ProxyStoreContext);
+  const { t } = useTranslation();
   const [never, setNever] = useState(false);
   // Capture on window, so a dialog or menu underneath does not take the key too.
   useEffect(() => {
@@ -33,7 +31,6 @@ export function NoProxyReminder({ names, onContinue, onAdd, onClose }: {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
-  const buy = <><CartIcon className="sm" />{t("Buy proxy")}</>;
   return <div className="modal-backdrop confirm-backdrop" onClick={() => onClose(false)}>
     <div className="modal mode-confirm no-proxy-reminder" role="alertdialog" aria-modal="true" aria-labelledby="no-proxy-title" aria-describedby="no-proxy-text" onClick={(event) => event.stopPropagation()}>
       <div className="modal-head" id="no-proxy-title">
@@ -50,10 +47,7 @@ export function NoProxyReminder({ names, onContinue, onAdd, onClose }: {
       </div>
       <div className="modal-foot">
         <button type="button" className="btn ghost" onClick={() => onContinue(never)}>{t("Continue without proxy")}</button>
-        {onAdd && <button type="button" className="btn" onClick={() => onAdd(never)}>{t("Add proxy")}</button>}
-        {openStore
-          ? <button type="button" className="btn primary" autoFocus onClick={() => { onClose(never); openStore(names.length, "open-no-proxy"); }}>{buy}</button>
-          : <a className="btn primary" autoFocus href={proxyOfferUrl("open-no-proxy", language, names.length)} target="_blank" rel="noreferrer" onClick={() => onClose(never)}>{buy}</a>}
+        {onAdd && <button type="button" className="btn primary" autoFocus onClick={() => onAdd(never)}>{t("Add proxy")}</button>}
       </div>
     </div>
   </div>;

@@ -10,15 +10,13 @@ import "./agent.css";
 import "./support.css";
 import "./community.css";
 import { AgentHost } from "./agent.tsx";
-import { TelegramPrompt, telegramGroup, useTelegramPrompt } from "./community.tsx";
-import { HeartIcon, SupportPanel, SupportPromptCard, SupporterBadge, DEFAULT_SUPPORT_CENTS, isActiveSupporter, supportBonusCents, supporterOf, tiersOf, useSupportPrompt, useSupportStatus, type SupportSource } from "./support.tsx";
+import { telegramGroup } from "./community.tsx";
 import { ProxiesPage, ProxyMoved, changeProxyIp, newExitText, proxyProblemCount, ProxyToolsError, proxyRequest, useProxyAutoCheck, type ProxyFilter } from "./proxies.tsx";
 import type { ProxyHealth, SavedProxyView } from "../proxy-tools-types.ts";
 import { readPref, writePref } from "./shell-prefs.ts";
 import { NoProxyReminder, opensWithoutProxy } from "./no-proxy-reminder.tsx";
-import { ServicesPage } from "./services.tsx";
-import { CartIcon, ProxyProviderOffer, ProxyStoreContext, proxyOfferUrl, type ProxySrc } from "./proxy-offer.tsx";
-import { ReplacementBuy, StorePage, useCloudStore } from "./store.tsx";
+import { ProxyStoreContext, type ProxySrc } from "./proxy-offer.tsx";
+import { useCloudStore } from "./store.tsx";
 import { trackStoreEvent, useStoreEvents } from "./store-events.ts";
 import { TrashPage } from "./trash.tsx";
 import {
@@ -38,7 +36,7 @@ import {
 import { RunOnOpenField, ScriptRunPanel, ScriptsPage } from "./scripts.tsx";
 import { I18nProvider, availableLanguages, languageNativeName, useTranslation } from "./i18n.tsx";
 import { ConfirmProvider, useConfirm } from "./confirm.tsx";
-import { AccessDialog, TeamSettings } from "./team-access.tsx";
+import { AccessDialog } from "./team-access.tsx";
 import { localeTimezoneMismatch } from "../profile-locale.ts";
 import { folderTree, folderScope, type FolderInfo } from "../folders.ts";
 import { THEME_KEY, readThemeChoice, themeCookie, type ThemeChoice } from "./theme.ts";
@@ -233,8 +231,6 @@ const PAGE_TITLES: Record<"profiles" | "scripts" | "settings" | "extensions" | "
 
 const SETTINGS_TABS = [
   { key: "general", label: "General" },
-  { key: "account", label: "Account" },
-  { key: "team", label: "Workspace" },
   { key: "developer", label: "Developer" },
 ] as const;
 
@@ -271,9 +267,8 @@ type ColumnKey = (typeof COLUMNS)[number]["key"];
 type SortKey = ColumnKey | "status";
 
 const THEMES = [
-  { key: "system", label: "System", icon: "laptop" },
-  { key: "light", label: "Light", icon: "sun" },
-  { key: "dark", label: "Dark", icon: "moon" },
+  { key: "twilight", label: "Twilight Frost", icon: "moon" },
+  { key: "nordic", label: "Nordic Alabaster", icon: "sun" },
 ] as const;
 
 function readTheme(): ThemeChoice {
@@ -495,7 +490,7 @@ type IconName = keyof typeof ICONS;
  */
 const PROJECT_LINKS = [
   {
-    href: "https://github.com/aliasmode/aliasmode",
+    href: "https://github.com/raymao96/aliasmode",
     label: "GitHub",
     path: "M12 .3a12 12 0 00-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 016 0C17.4 5.4 18.4 5.7 18.4 5.7c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0012 .3z",
   },
@@ -1543,69 +1538,51 @@ function ProxyTypeHint({ hint, busy, onUseType, onSaveAnyway }: {
 
 function ProxyCheckFeedback({ hasProxy, state }: { hasProxy: boolean; state: ProxyCheckUiState }) {
   const { t } = useTranslation();
-  if (!hasProxy) return <ProxyProviderOffer placement="profile-dialog" />;
+  if (!hasProxy) return null;
   if (state.error) {
     const invalid = state.error === "invalid";
     return (
-      <>
-        <div className={`proxy-check-result ${invalid ? "failed" : "unavailable"}`} role="status">
-          <Icon name={invalid ? "alert" : "activity"} className="sm" />
-          <span>{invalid
-            ? t("Proxy details are invalid. Check them and try again.")
-            : t("Proxy check is unavailable. Try again later.")}</span>
-        </div>
-        {invalid
-          ? <ProxyProviderOffer placement="profile-dialog-check-failed" replacement />
-          : <ProxyProviderOffer placement="profile-dialog" />}
-      </>
+      <div className={`proxy-check-result ${invalid ? "failed" : "unavailable"}`} role="status">
+        <Icon name={invalid ? "alert" : "activity"} className="sm" />
+        <span>{invalid
+          ? t("Proxy details are invalid. Check them and try again.")
+          : t("Proxy check is unavailable. Try again later.")}</span>
+      </div>
     );
   }
   const result = state.result;
-  // A profile that already has a proxy keeps the offer, so it also shows in Edit profile.
-  if (!result) return <ProxyProviderOffer placement="profile-dialog" />;
+  if (!result) return null;
   const location = [result.city, result.region, result.country].filter(Boolean).join(", ");
   const exit = [result.ip ? `Exit IP: ${result.ip}` : "", location].filter(Boolean).join(" · ");
   if (result.status === "working") {
     return (
-      <>
-        <div className="proxy-check-result working" role="status">
-          <Icon name="check" className="sm" />
-          <span><strong>{t("Proxy is working.")}</strong>{exit && <> {exit}.</>}{result.rotating && <> {t("Rotating exit IPs detected.")}</>}</span>
-        </div>
-        <ProxyProviderOffer placement="profile-dialog" />
-      </>
+      <div className="proxy-check-result working" role="status">
+        <Icon name="check" className="sm" />
+        <span><strong>{t("Proxy is working.")}</strong>{exit && <> {exit}.</>}{result.rotating && <> {t("Rotating exit IPs detected.")}</>}</span>
+      </div>
     );
   }
   if (result.status === "unstable") {
     return (
-      <>
-        <div className="proxy-check-result unstable" role="status">
-          <Icon name="warning" className="sm" />
-          <span><strong>{t("Proxy checks were mixed.")}</strong> {t("{successes} of {attempts} succeeded.", { successes: result.successes, attempts: result.attempts })}</span>
-        </div>
-        <ProxyProviderOffer placement="profile-dialog-check-failed" replacement />
-      </>
+      <div className="proxy-check-result unstable" role="status">
+        <Icon name="warning" className="sm" />
+        <span><strong>{t("Proxy checks were mixed.")}</strong> {t("{successes} of {attempts} succeeded.", { successes: result.successes, attempts: result.attempts })}</span>
+      </div>
     );
   }
   if (result.status === "failed") {
     return (
-      <>
-        <div className="proxy-check-result failed" role="status">
-          <Icon name="alert" className="sm" />
-          <span>{proxyFailureMessage(t, result.reason)}</span>
-        </div>
-        <ProxyProviderOffer placement="profile-dialog-check-failed" replacement />
-      </>
+      <div className="proxy-check-result failed" role="status">
+        <Icon name="alert" className="sm" />
+        <span>{proxyFailureMessage(t, result.reason)}</span>
+      </div>
     );
   }
   return (
-    <>
-      <div className="proxy-check-result unavailable" role="status">
-        <Icon name="activity" className="sm" />
-        <span>{t("Proxy check is unavailable. Try again later.")}</span>
-      </div>
-      <ProxyProviderOffer placement="profile-dialog" />
-    </>
+    <div className="proxy-check-result unavailable" role="status">
+      <Icon name="activity" className="sm" />
+      <span>{t("Proxy check is unavailable. Try again later.")}</span>
+    </div>
   );
 }
 
@@ -1866,7 +1843,7 @@ function App() {
   const restoreInFlight = useRef(false);
   const savedSessionRestoreEnabled = useRef(true);
   const desktopUpdateCheckStarted = useRef(false);
-  const isCloudMode = appMode?.mode === "cloud";
+  const isCloudMode = false;
   // Profiles that need a proxy. Local mode only: a Cloud profile shows no
   // proxy until its encrypted payload is fetched, so the count would be wrong.
   const profilesWithoutProxy = isCloudMode ? 0 : profiles.filter((p) => !p.proxy?.trim()).length;
@@ -1876,42 +1853,26 @@ function App() {
   const canManageCloudFolders = cloudAuth?.workspace?.role === "owner" || cloudAuth?.workspace?.role === "admin";
   // In-app wallet and proxy store, when this AliasMode Cloud has it. Otherwise
   // the offers stay links to NobleProxy.
-  const cloudStore = useCloudStore(isCloudMode && workspaceReady && !restartRequired, `${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`);
+  const cloudStore = useCloudStore(false, "");
   const storeSnapshot = cloudStore.state?.available === true ? cloudStore.state : null;
   // Store placement events go to Cloud only while the in-app store is available (never in Local mode).
   // Cloud's proxyStoreMode "link" keeps the wallet (AI credits, renewals, owned proxies) but sells proxies on NobleProxy's page.
   const storeSells = !!storeSnapshot && storeSnapshot.wallet.proxyStoreMode !== "link";
   useStoreEvents(storeSells);
-  // Support AliasMode: the supporter record in Cloud mode, the panel's placement while it is open, and the prompt card.
-  const support = useSupportStatus(isCloudMode && workspaceReady && !restartRequired, `${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`);
-  const supporter = supporterOf(support.state);
-  const [supportSource, setSupportSource] = useState<SupportSource | null>(null);
-  const supportPrompt = useSupportPrompt({ eligible: isCloudMode && support.state?.available === true, supporter: isActiveSupporter(supporter) });
   // The invitation to the Telegram group, once the workspace is on screen.
   const telegram = telegramGroup(language);
-  const telegramPrompt = useTelegramPrompt(!!appMode && workspaceReady && !restartRequired && loaded, telegram.key);
-  const openCountedProfile = async (id: string) => {
-    const result = await openProfile(id);
-    if (result?.ok !== false) supportPrompt.note({ kind: "open" });
-    return result;
-  };
   // Each way into the store records its placement; the Buy tab view, Pay and the purchase carry it.
-  const [storeEntry, setStoreEntry] = useState<{ src: ProxySrc; key: number }>({ src: "direct", key: 0 });
   const enterStore = useCallback((src: ProxySrc) => {
     trackStoreEvent("entry_click", src);
-    setStoreEntry((current) => ({ src, key: current.key + 1 }));
   }, []);
-  // Offers open the shop on the Proxies page: the quantity is preselected and the shop scrolls into view.
-  const [storeRequest, setStoreRequest] = useState({ quantity: 0, key: 0 });
   // "Ask agent" on the profile list opens the agent panel with these profiles in the composer.
   const [agentDraft, setAgentDraft] = useState<{ text: string; key: number; send?: boolean }>({ text: "", key: 0 });
   const askAgent = (picked: UiProfile[]) => {
     setAgentDraft((current) => ({ text: `Profiles: ${picked.map((profile) => `${profile.name} (${profile.id})`).join(", ")}\n\n`, key: current.key + 1 }));
   };
   const sendToAgent = (text: string, send = true) => setAgentDraft((current) => ({ text, key: current.key + 1, send }));
-  const openStore = useCallback((quantity: number, src: ProxySrc) => {
+  const openStore = useCallback((_quantity: number, src: ProxySrc) => {
     enterStore(src);
-    setStoreRequest((current) => ({ quantity, key: current.key + 1 }));
     setView("proxies");
     void cloudStore.reload();
   }, [cloudStore.reload, enterStore]);
@@ -1966,19 +1927,9 @@ function App() {
   const proxyProblems = useMemo(() => proxyProblemCount(profiles, proxyHealth), [profiles, proxyHealth]);
   const showProxyProblems = () => { setProxyAsk((current) => ({ filter: "problem", key: current.key + 1 })); setView("proxies"); };
 
-  // The app resolves "system" itself and stamps the result on <html>, so the
-  // stylesheet carries exactly one dark palette instead of a duplicated media query.
+  // Stamp the chosen visual theme directly on <html>.
   useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      document.documentElement.dataset.theme =
-        theme === "system" ? (media.matches ? "dark" : "light") : theme;
-    };
-    apply();
-    // Only follow the OS while the operator has actually asked us to.
-    if (theme !== "system") return;
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
+    document.documentElement.dataset.theme = theme;
   }, [theme]);
 
   useEffect(() => {
@@ -2284,14 +2235,12 @@ function App() {
     }
   };
 
-  const openAccountSettings = (tab: SettingsTab = "general") => {
+  const openAccountSettings = (tab: string = "general") => {
     setModeErr(null);
-    setSettingsTab(tab);
+    const nextTab: SettingsTab = tab === "developer" ? "developer" : "general";
+    setSettingsTab(nextTab);
     setView("settings");
     setRemoteMcpTokenVisible(false);
-    void loadRemoteMcp();
-    void loadCloudEvents();
-    void loadTeam();
   };
 
   /** Leaving Settings must never keep a revealed Remote MCP key on screen. */
@@ -2817,14 +2766,18 @@ function App() {
     return () => { active = false; };
   }, []);
 
-  // A newly installed version is a success moment for the support prompt card, once the supporter record is known.
-  const supportLoaded = support.state !== null;
   useEffect(() => {
-    if (supportLoaded && desktopUpdateResult?.state === "succeeded") supportPrompt.note({ kind: "update", version: desktopUpdateResult.version });
-  }, [supportLoaded, desktopUpdateResult]);
-
-  useEffect(() => {
-    fetchAppMode().then((config) => {
+    fetchAppMode().then(async (config) => {
+      if (config.mode !== "local") {
+        try {
+          const result = await selectAppMode("local");
+          setAppMode(result.config);
+          setRestartRequired(result.restartRequired === true);
+          return;
+        } catch {
+          // Fall through and use returned config if switching fails.
+        }
+      }
       setAppMode(config);
       setRestartRequired(config.restartRequired === true);
     }).catch((error) => {
@@ -3139,8 +3092,11 @@ function App() {
     writeSetting(UI_SCALE_KEY, String(choice));
     try { document.cookie = uiScaleCookie(choice); } catch {}
   };
+  const isFirstZoomSync = useRef(true);
   useEffect(() => {
     let cancelled = false;
+    const resizeWindow = !isFirstZoomSync.current;
+    isFirstZoomSync.current = false;
     const applyFallbackZoom = (scale: UiScaleChoice) => {
       if (cancelled) return;
       document.documentElement.style.zoom = scale === DEFAULT_UI_SCALE ? "" : String(scale);
@@ -3148,7 +3104,7 @@ function App() {
     const invoke = desktopInvoke();
     if (invoke) {
       document.documentElement.style.zoom = "";
-      void invoke("set_ui_zoom", { scale: uiScale }).catch(() => {
+      void invoke("set_ui_zoom", { scale: uiScale, resizeWindow }).catch(() => {
         applyFallbackZoom(uiScale);
       });
     } else {
@@ -3446,7 +3402,7 @@ function App() {
         aria-label={t("Open {name}", { name: p.name })}
         title={p.lockedBy ? t("Open — session writer: {name}; this browser will not save its session back", { name: p.lockedBy }) : undefined}
         disabled={kind === "working"}
-        onClick={() => openWithReminder([p], () => void act(p.id, openCountedProfile, "opening"))}
+        onClick={() => openWithReminder([p], () => void act(p.id, openProfile, "opening"))}
       >
         <Icon name="play" className="sm" />{t("Open")}
       </button>
@@ -4349,7 +4305,7 @@ function App() {
   };
   const openSelected = () => {
     const openable = (p: UiProfile) => !p.running && !p.mobilePersona && !busy[p.id];
-    openWithReminder(profiles.filter((p) => selected.has(p.id) && openable(p)), () => void bulkRun(openCountedProfile, openable, "opening"));
+    openWithReminder(profiles.filter((p) => selected.has(p.id) && openable(p)), () => void bulkRun(openProfile, openable, "opening"));
   };
   const closeSelected = () => bulkRun(closeProfile, (p) => p.running && busy[p.id]?.kind !== "closing", "closing");
   // Saves the preset's settings on each selected profile through the same editor as the Edit dialog.
@@ -4845,22 +4801,10 @@ function App() {
           </button>}
           {!appMode?.legacyRemote && <>
             <div className="navrow">
-              <button type="button" className={`navitem${view === "proxies" ? " active" : ""}`} data-tip={t("Proxies")} title={t("Proxies")} onClick={() => { setView("proxies"); if (storeSnapshot) { if (storeSells) enterStore("proxies-tab"); void cloudStore.reload(); } }}>
+              <button type="button" className={`navitem${view === "proxies" ? " active" : ""}`} data-tip={t("Proxies")} title={t("Proxies")} onClick={() => setView("proxies")}>
                 <Icon name="activity" /><span className="navlabel">{t("Proxies")}</span>
                 {proxyProblems > 0 && <span className="cnt problems" title={t("Proxies with a problem")}>{proxyProblems.toLocaleString()}</span>}
               </button>
-              {storeSells ? (
-                <button type="button" className="navbuy" title={t("Buy proxies")} aria-label={t("Buy proxies")} onClick={() => openStore(0, "sidebar-cart")}><CartIcon /></button>
-              ) : (
-                <a
-                  className="navbuy"
-                  href={proxyOfferUrl("sidebar-cart", language)}
-                  target="_blank"
-                  rel="noreferrer"
-                  title={t("Buy proxies at the AliasMode price")}
-                  aria-label={t("Buy proxies from NobleProxy at the AliasMode user price (opens externally)")}
-                ><CartIcon /></a>
-              )}
             </div>
           </>}
           <button
@@ -4882,9 +4826,6 @@ function App() {
             <Icon name="puzzle" /><span className="navlabel">{t("Extensions")}</span>
             {extensions.length > 0 && <span className="cnt">{extensions.length}</span>}
           </button>
-          {!appMode?.servicesHidden && <button type="button" className={`navitem${view === "services" ? " active" : ""}`} data-tip={t("Services")} title={t("Services")} onClick={() => setView("services")}>
-            <Icon name="services" /><span className="navlabel">{t("Services")}</span>
-          </button>}
         </nav>
 
         <div className="sidesection">
@@ -4984,10 +4925,6 @@ function App() {
         </div>
 
         <div className="sidefoot">
-          <button type="button" className={`navitem support-nav${supporter?.tier ? ` tier-${supporter.tier}` : ""}`} data-tip={t("Support AliasMode")} title={t("Support AliasMode")}
-            onClick={() => setSupportSource("sidebar")}>
-            <HeartIcon filled={!!supporter?.tier} /><span className="navlabel">{t("Support AliasMode")}</span>
-          </button>
           {!appMode?.legacyRemote && <button type="button" className={`navitem${view === "trash" ? " active" : ""}`} data-tip={t("Trash")} title={t("Trash")} onClick={() => setView("trash")}>
             <Icon name="trash" /><span className="navlabel">{t("Trash")}</span>
           </button>}
@@ -5138,21 +5075,6 @@ function App() {
             )}
           </div>
           </>}
-          <button
-            className="account-button"
-            type="button"
-            aria-label={t("Open Account and Settings")}
-            title={t("Account & Settings")}
-            onClick={() => openAccountSettings("account")}
-          >
-            <span className="avatar"><Icon name="user" /></span>
-            <span className="who">
-              <b>{isCloudMode ? cloudAuth?.user?.email ?? t("Cloud account") : t("Local workspace")}</b>
-              <span>{isCloudMode ? t(cloudAuth?.workspace?.role ?? "member") : t("No account")}</span>
-            </span>
-            {supporter?.tier && <SupporterBadge tier={supporter.tier} className="account-badge" />}
-            <Icon name="chevronRight" className="sm" />
-          </button>
         </div>
       </header>
 
@@ -5238,44 +5160,20 @@ function App() {
       )}
 
       {!appMode?.legacyRemote && <>
-        <ProxiesPage profilesWithoutProxy={profilesWithoutProxy} key={`proxies:${appMode?.mode}:${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`}
-          active={view === "proxies"} marks={proxyMarks.marks} groups={[...(isCloudMode ? [] : [""]), ...groups.slice(1)]} folders={folders} onChanged={load}
-          onChecked={() => void loadProxyHealth()} refreshKey={proxyRefresh} request={proxyAsk}
-          replacementOffer={storeSnapshot && !storeSells ? (quantity) => <ProxyProviderOffer placement="proxies-check-failed" replacement quantity={quantity} />
-            : storeSnapshot?.catalog && cloudAuth?.workspace?.role === "owner" ? (quantity, onProxies, onLeave) => <ReplacementBuy catalog={storeSnapshot.catalog!}
-            balanceCents={storeSnapshot.wallet.balanceCents} quantity={quantity} pending={storeSnapshot.proxies.pendingPurchases.reduce((total, purchase) => total + purchase.quantity, 0)}
-            onProxies={onProxies} onReload={cloudStore.reload} onShop={(amount) => { onLeave(); openStore(amount, "proxies-check-failed"); }} /> : undefined}
-          store={storeSnapshot ? (tools) => <StorePage state={storeSnapshot} sellsProxies={storeSells} role={cloudAuth?.workspace?.role} tools={tools} toolsKey={proxyAsk.key} problems={proxyProblems}
-            selectedProfileIds={profiles.filter((profile) => selected.has(profile.id)).map((profile) => profile.id)}
-            requestedQuantity={storeRequest.quantity} focusKey={storeRequest.key} active={view === "proxies"} src={storeEntry.src} entryKey={storeEntry.key}
-            onEnter={enterStore} onReload={cloudStore.reload} onProfilesChanged={load} onSupport={() => setSupportSource("wallet")} /> : undefined} />
-        <TrashPage key={`trash:${appMode?.mode}:${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`}
+        <ProxiesPage profilesWithoutProxy={profilesWithoutProxy} key={`proxies:${appMode?.mode ?? "local"}`}
+          active={view === "proxies"} marks={proxyMarks.marks} groups={["", ...groups.slice(1)]} folders={folders} onChanged={load}
+          onChecked={() => void loadProxyHealth()} refreshKey={proxyRefresh} request={proxyAsk} />
+        <TrashPage key={`trash:${appMode?.mode ?? "local"}`}
           active={view === "trash"} onChanged={load} folderTree={folders} />
       </>}
-      <ServicesPage active={view === "services"} />
-      <AgentHost key={`agent:${appMode?.mode}:${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`} active={view === "agent"}
-        cloudMode={isCloudMode} owner={cloudAuth?.workspace?.role === "owner"} wallet={storeSnapshot?.wallet ?? null} draft={agentDraft}
-        onReloadWallet={cloudStore.reload} onUseCloud={() => requestModeSwitch("cloud")} onOpenPage={() => setView("agent")} />
-      {supportSource && <SupportPanel source={supportSource} mode={isCloudMode && workspaceReady ? "cloud" : "local"} owner={cloudAuth?.workspace?.role === "owner"} state={support.state}
-        balanceCents={storeSnapshot?.wallet.balanceCents ?? null} onClose={() => setSupportSource(null)}
-        onReload={async () => { await Promise.all([support.reload(), cloudStore.reload()]); }}
-        onUseCloud={() => { setSupportSource(null); requestModeSwitch("cloud"); }} />}
-      {telegramPrompt.visible && <TelegramPrompt href={telegram.href} markPath={PROJECT_LINKS[1].path} onJoin={telegramPrompt.join} onDismiss={telegramPrompt.dismiss} />}
-      {/* Never on the Agent page, where the credit notice lives. */}
-      {supportPrompt.visible && !supportSource && view !== "agent" && !telegramPrompt.visible && <SupportPromptCard bonusCents={supportBonusCents(tiersOf(support.state), DEFAULT_SUPPORT_CENTS)}
-        onSupport={() => { supportPrompt.hide(); setSupportSource("prompt-card"); }} onSnooze={supportPrompt.snooze} />}
+      <AgentHost key={`agent:${appMode?.mode ?? "local"}`} active={view === "agent"}
+        cloudMode={false} owner={false} wallet={null} draft={agentDraft}
+        onReloadWallet={cloudStore.reload} onOpenPage={() => setView("agent")} />
       {noProxyAsk && <NoProxyReminder names={noProxyAsk.profiles.map((p) => p.name)} onClose={closeNoProxyAsk}
         onContinue={(never) => { closeNoProxyAsk(never); noProxyAsk.open(); }}
-        onAdd={noProxyAsk.profiles.every((p) => !isCloudMode || (p.permission === "edit" && !p.lockedBy))
-          ? (never) => { closeNoProxyAsk(never); addMissingProxy(noProxyAsk.profiles); } : undefined} />}
+        onAdd={(never) => { closeNoProxyAsk(never); addMissingProxy(noProxyAsk.profiles); }} />}
       {view === "profiles" ? (
       <div className="workspace">
-        {showImportOffer && profilesWithoutProxy > 0 && (
-          <div className="import-offer">
-            <ProxyProviderOffer placement="import-no-proxy" missing={profilesWithoutProxy} />
-            <button type="button" className="iconbtn" aria-label={t("Dismiss")} onClick={() => setShowImportOffer(false)}><Icon name="close" className="sm" /></button>
-          </div>
-        )}
 
         {sync && (
           <div className="toolbar syncbar" role="status">
@@ -5889,7 +5787,7 @@ function App() {
               className={`tab${settingsTab === tab.key ? " active" : ""}`}
               onClick={() => setSettingsTab(tab.key)}
             >
-              {tab.key === "team" && isCloudMode ? t("Team") : t(tab.label)}
+              {t(tab.label)}
             </button>
           ))}
         </div>
@@ -5899,7 +5797,7 @@ function App() {
 <section className="settings-card">
             <header><Icon name="sun" className="sm" /><h2>{t("Appearance")}</h2></header>
             <div className="card-body">
-              <p>{t("Choose how AliasMode looks. System follows your operating system setting.")}</p>
+              <p>{t("Choose a visual theme for AliasMode. Twilight Frost pairs a deep sea-blue rail with a floating canvas; Nordic Alabaster uses warm alabaster tones.")}</p>
               <div className="segmented" role="radiogroup" aria-label={t("Theme")}>
                 {THEMES.map((option) => (
                   <button
@@ -5965,10 +5863,6 @@ function App() {
                 </div>
                 <small>{t("Scale text and controls across AliasMode. You can also press Cmd/Ctrl with +, - or 0.")}</small>
               </div>
-              {appMode && <label className="extchk">
-                <input type="checkbox" checked={!appMode.servicesHidden} onChange={(event) => void showServices(event.target.checked)} />
-                <span>{t("Show Services in the sidebar")}</span>
-              </label>}
               {appMode && <label className="extchk">
                 <input type="checkbox" checked={!appMode.ipCheckOff} onChange={(event) => void showIpCheck(event.target.checked)} />
                 <span>{t("Check the IP on ipscore.gg when a profile opens without saved tabs or with a new proxy")}</span>
@@ -6195,81 +6089,6 @@ function App() {
               </div>
             </section>
           )}
-            </>
-          )}
-          {settingsTab === "account" && (
-            <>
-              <h2 className="sect-title">{t("Account information")}</h2>
-              <div className="identity-card">
-                <span className="identity-avatar"><Icon name="user" className="lg" /></span>
-                <span className="identity-lines">
-                  <b>{isCloudMode ? cloudAuth?.user?.email ?? t("Cloud account") : t("Local workspace")}</b>
-                  <span>
-                    {isCloudMode
-                      ? `${t(cloudAuth?.workspace?.role ?? "member")} · ${cloudAuth?.workspace?.name ?? t("Cloud workspace")}`
-                      : t("No account · profile data stays on this computer")}
-                  </span>
-                </span>
-                <span className="chip">{isCloudMode ? t("Cloud") : t("Local")}</span>
-              </div>
-<section className="settings-card">
-            <header><Icon name="user" className="sm" /><h2>{t("Account")}</h2></header>
-            <div className="card-body">
-            <div className="settings-row"><span>{t("Signed in as")}</span><strong>{isCloudMode ? cloudAuth?.user?.email ?? t("Cloud account") : t("Local · no account")}</strong></div>
-            <div className="settings-row"><span>{t("Profiles stored")}</span><strong>{profiles.length}</strong></div>
-            {isCloudMode && cloudAuth?.authenticated && (
-              <button className="btn danger" type="button" disabled={authBusy} onClick={() => void signOut()}>
-                <Icon name="power" className="sm" />{authBusy ? t("Signing out…") : t("Sign out / Switch account")}
-              </button>
-            )}
-            {authErr && <p className="modal-err" role="alert">{authErr}</p>}
-            </div>
-          </section>
-
-          <section className="settings-card support-settings">
-            <header><HeartIcon filled className="sm" /><h2>{t("Support AliasMode")}</h2>{supporter?.tier && <SupporterBadge tier={supporter.tier} />}</header>
-            <div className="card-body">
-              <p>{t("AliasMode is free and open source. Supporters pay for servers and engine builds.")}</p>
-              <button className="btn" type="button" onClick={() => setSupportSource("settings")}>
-                <HeartIcon className="sm" />{supporter?.tier ? t("Support again or edit your profile") : t("Support AliasMode")}
-              </button>
-            </div>
-          </section>
-
-          <section className="settings-card">
-            <header><Icon name={isCloudMode ? "laptop" : "cloud"} className="sm" /><h2>{t("Switch mode")}</h2></header>
-            <div className="card-body settings-mode">
-              <p>{isCloudMode ? t("Local mode keeps this installation offline from AliasMode Cloud.") : t("Cloud mode requires an account and does not upload Local profiles automatically.")}</p>
-              <button className="btn" type="button" disabled={modeBusy || desktopUpdateInstalling} onClick={() => requestModeSwitch(isCloudMode ? "local" : "cloud")}>
-                <Icon name={isCloudMode ? "laptop" : "cloud"} className="sm" />
-                {t("Switch to {target}", { target: isCloudMode ? t("Local") : t("Cloud") })}
-              </button>
-            </div>
-          </section>
-            </>
-          )}
-          {settingsTab === "team" && (
-            <>
-              <h2 className="sect-title">{isCloudMode ? t("Team and folder access") : t("Workspace")}</h2>
-{isCloudMode && <TeamSettings team={team} setTeam={setTeam} reload={loadTeam} loading={teamBusy} loadError={teamErr} flash={flash}
-            viewer={{ accountId: cloudAuth?.user?.id, role: cloudAuth?.workspace?.role ?? "member", workspaceName: cloudAuth?.workspace?.name ?? t("Cloud workspace") }} />}
-<section className="settings-card">
-            <header><Icon name="folders" className="sm" /><h2>{isCloudMode ? t("Join another workspace") : t("Workspace")}</h2></header>
-            <div className="card-body">
-            {isCloudMode ? (
-              <>
-                <form className="team-code" onSubmit={(event) => { event.preventDefault(); void acceptInvitation(); }}>
-                  <input className="input" aria-label={t("Invitation code")} placeholder={t("Paste invitation code")} value={invitationCode} onChange={(event) => setInvitationCode(event.target.value)} />
-                  <button className="btn primary" type="submit" disabled={authBusy || !invitationCode.trim()}>{t("Accept")}</button>
-                </form>
-                <p className="hint">{t("Paste the code from your invitation email. It works only for the email you signed in with.")}</p>
-                {authNotice && <p className="hint" role="status">{t(authNotice)}</p>}
-                {authErr && <p className="modal-err" role="alert">{t(authErr)}</p>}
-              </>
-            ) : <p>{t("Local mode has no Cloud workspace.")}</p>}
-            </div>
-          </section>
-          
             </>
           )}
           {settingsTab === "developer" && (
@@ -6812,16 +6631,6 @@ function App() {
                       <PlatformPicker value={editForm.platform ?? ""} onChange={(v) => setEF("platform", v)} />
                     </label>
                   </div>
-                  {!outreachOfferDismissed && ["x.com", "linkedin.com", "telegram.org"].includes(editForm.platform ?? "") && (
-                    <div className="outreach-offer hint">
-                      <span>{t("Need outreach campaigns?")}</span>
-                      <a href="https://xreacher.com/?utm_source=aliasmode&utm_medium=app&utm_campaign=outreach&utm_content=profile-editor" target="_blank" rel="noreferrer">{t("Run outreach with Xreacher ↗")}</a>
-                      <button type="button" className="btn xs ghost" aria-label={t("Dismiss Xreacher offer")} onClick={() => {
-                        setOutreachOfferDismissed(true);
-                        writeSetting("aliasmode.offers.xreacherDismissed", "1");
-                      }}><Icon name="close" className="sm" /></button>
-                    </div>
-                  )}
                   <label className="fld">
                     <span>{t("Browser")}</span>
                     <input value={editEngine ? browserLabel(editEngine, editChromiumRuntime) : ""} readOnly className="ro" />
