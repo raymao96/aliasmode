@@ -1726,7 +1726,7 @@ export async function handleUiRequest(
 
   // Which profiles have a proxy that failed its last check: saved results only, so this is cheap to ask often.
   if (pathname === "/ui/api/proxy-health" && req.method === "GET") {
-    if (remote) return noStoreJson({ ok: true, profiles: {}, saved: 0, marks: {}, marked: {} });
+    if (remote) return noStoreJson({ ok: true, profiles: {}, countries: {}, ips: {}, working: [], saved: 0, marks: {}, marked: {} });
     return noStoreJson(proxyHealth(store, !!options.cloudBrowser));
   }
 

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "./i18n.tsx";
 import { folderScope, folderTree, type FolderInfo } from "../folders.ts";
-import { ProxyProviderOffer } from "./proxy-offer.tsx";
 import { readPref, writePref } from "./shell-prefs.ts";
 import type {
   ProxyCheckView,
@@ -377,11 +376,18 @@ function ProxyProfiles({ profiles }: { profiles: ProxyCheckView["profiles"] }) {
   const first = profiles[0];
   if (!first) return <>—</>;
   const folder = (profile: ProxyCheckView["profiles"][number]) => profile.group || t("Ungrouped");
-  if (profiles.length === 1) return <div className="proxy-profile"><strong>{first.name || first.id}</strong><small>{folder(first)}</small></div>;
+  if (profiles.length === 1) {
+    const name = first.name || first.id;
+    return <div className="proxy-profile"><strong title={name}>{name}</strong><small title={folder(first)}>{folder(first)}</small></div>;
+  }
   const result = proxyResultPage(profiles, page);
+  const firstName = first.name || first.id;
   return <details className="proxy-affected">
-    <summary><strong>{first.name || first.id}</strong><span className="proxy-more">{t("+{count} more", { count: (profiles.length - 1).toLocaleString() })}</span></summary>
-    <ul>{result.items.map((profile) => <li key={profile.id}><span>{profile.name || profile.id}</span><small>{folder(profile)}</small></li>)}</ul>
+    <summary><strong title={firstName}>{firstName}</strong><span className="proxy-more">{t("+{count} more", { count: (profiles.length - 1).toLocaleString() })}</span></summary>
+    <ul>{result.items.map((profile) => {
+      const name = profile.name || profile.id;
+      return <li key={profile.id}><span title={name}>{name}</span><small title={folder(profile)}>{folder(profile)}</small></li>;
+    })}</ul>
     {result.pages > 1 && <Pager {...result} onPage={setPage} />}
   </details>;
 }
@@ -784,12 +790,12 @@ export function ProxiesPage({ groups, marks = {}, folders = [], onChanged, activ
           return <tr key={id} className={picked ? "is-selected" : undefined}>
             <td className="tools-checkbox"><input type="checkbox" checked={picked} aria-label={t("Select {proxy}", { proxy: address?.address ?? row.profiles[0]?.name ?? id })}
               onChange={(event) => toggleRow(id, event.target.checked)} /></td>
-            <td>{address ? <span className="proxy-addr">{address.type && <span className="proxy-type">{address.type}</span>}<span className="tools-mono">{address.address}</span></span>
+            <td>{address ? <span className="proxy-addr">{address.type && <span className="proxy-type">{address.type}</span>}<span className="tools-mono" title={address.address}>{address.address}</span></span>
               : <span className="proxy-none">{t("No proxy assigned")}</span>}</td>
             <td>{pending ? <span className="tools-status checking"><span className="proxy-spinner" aria-hidden="true" />{t("Checking…")}</span>
               : <><span className={`tools-status ${row.status}`}>{getCheckLabel(t, row.status)}</span>{row.reason && <small>{getReasonLabel(t, row.reason)}</small>}</>}
               {mark?.moved && <small><ProxyMoved moved={mark.moved} onDismiss={() => void dismissMoved(row.proxyId!)} /></small>}</td>
-            <td>{row.ip ? <span className="proxy-exit"><span className="tools-mono">{row.ip}</span>{row.country && <span className="proxy-country">{row.country}</span>}</span> : <span className="proxy-none">—</span>}</td>
+            <td>{row.ip ? <span className="proxy-exit"><span className="tools-mono" title={row.country ? `${row.ip} (${row.country})` : row.ip}>{row.ip}</span>{row.country && <span className="proxy-country">{row.country}</span>}</span> : <span className="proxy-none">—</span>}</td>
             <td>{row.pool ? <span className="proxy-spare">{t("Not in use")}</span> : <ProxyProfiles profiles={row.profiles} />}</td>
             <td className="proxy-when">{checked ? new Date(row.checkedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "—"}</td>
             <td className="proxy-row-actions">
@@ -898,10 +904,8 @@ export function ProxiesPage({ groups, marks = {}, folders = [], onChanged, activ
                 onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void loadFile(file); }} /></label>
             </div>
           </>}
-          {/* The missing proxies can be bought here: in the app with Cloud, on the provider's page without it. */}
-          {listMethod && (fromSaved ? spare < needed : pasted < needed) && (replacementOffer
-            ? replacementOffer(needed - (fromSaved ? spare : pasted), (lines) => { setSource("paste"); setInput((text) => [text.trim(), ...lines].filter(Boolean).join("\n")); }, closeReplace)
-            : !store && <ProxyProviderOffer placement="proxies-check-failed" replacement quantity={needed - (fromSaved ? spare : pasted)} />)}
+          {listMethod && (fromSaved ? spare < needed : pasted < needed) && replacementOffer
+            && replacementOffer(needed - (fromSaved ? spare : pasted), (lines) => { setSource("paste"); setInput((text) => [text.trim(), ...lines].filter(Boolean).join("\n")); }, closeReplace)}
         </> : <>
           <div className="tools-stats">
             <div><strong>{ready.toLocaleString()}</strong><span>{t("Ready to apply")}</span></div>
@@ -958,13 +962,7 @@ export function ProxiesPage({ groups, marks = {}, folders = [], onChanged, activ
   </div>;
 
   return <div className="workspace proxy-page" hidden={!active}>
-    {store ? store(tools) : <>
-      {/* Local mode: one NobleProxy card, worded for what the page shows right now. */}
-      {profilesWithoutProxy > 0
-        ? <ProxyProviderOffer placement="proxies-no-proxy" missing={profilesWithoutProxy} />
-        : <ProxyProviderOffer placement={hasFailedChecks ? "proxies-check-failed" : "proxies-check"} replacement={hasFailedChecks} />}
-      {tools}
-    </>}
+    {store ? store(tools) : tools}
     {dialog}
     {addDialog}
     {linkDialog}

@@ -17,10 +17,11 @@ test("the reminder offers to buy, to add, to go on and to stay away", () => {
       <NoProxyReminder names={names} onContinue={() => {}} onAdd={add ? () => {} : undefined} onClose={() => {}} />
     </ProxyStoreContext.Provider></I18nProvider>);
   const one = render(["P-1"]);
-  for (const text of ["P-1 has no proxy", "Continue without proxy", "Add proxy", "Buy proxy", "show again"]) expect(one).toContain(text);
-  expect(one).toContain("src=open-no-proxy&amp;qty=1");
+  for (const text of ["P-1 has no proxy", "Continue without proxy", "Add proxy", "show again"]) expect(one).toContain(text);
+  expect(one).not.toContain("Buy proxy");
+  expect(one).not.toContain("src=open-no-proxy");
   expect(render(["a", "b"])).toContain("2 profiles have no proxy");
-  // With the in-app store the button stays in the app, and a view-only profile cannot get a proxy.
+  // A view-only profile cannot get a proxy.
   expect(render(["a"], true)).not.toContain("<a ");
   expect(render(["a"], true, false)).not.toContain("Add proxy");
 });

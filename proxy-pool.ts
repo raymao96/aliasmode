@@ -59,6 +59,9 @@ export function noteProfileProxy(store: Pick<ProfileStore, "setProxyCheckProfile
 export function proxyHealth(store: ProfileStore, cloud: boolean): ProxyHealth {
   const saved = store.listProxyChecks();
   const profiles: ProxyHealth["profiles"] = {};
+  const countries: Record<string, string> = {};
+  const ips: Record<string, string> = {};
+  const working: string[] = [];
   const marks: ProxyHealth["marks"] = {};
   for (const [id, moved] of store.listProxyCountryChanges()) marks[id] = { moved };
   for (const id of store.listProxyLinkIds()) marks[id] = { ...marks[id], changeIp: true };
@@ -66,11 +69,17 @@ export function proxyHealth(store: ProfileStore, cloud: boolean): ProxyHealth {
   const note = (profileId: string, id: string | undefined) => {
     if (id && marks[id]) marked[profileId] = id;
     const check = id ? saved.get(id) : undefined;
-    if (!id || !check || check.status === "working") return;
+    if (!id || !check) return;
+    if (check.status === "working") {
+      working.push(profileId);
+      if (check.country) countries[profileId] = check.country;
+      if (check.ip) ips[profileId] = check.ip;
+      return;
+    }
     profiles[profileId] = { status: check.status, ...(check.reason ? { reason: check.reason } : {}), proxy: id.slice(0, 12), checkedAt: check.checkedAt };
   };
   // Cloud: the proxies as Cloud listed them last. Local: the profiles on this computer, which are always current.
   if (cloud) for (const [profileId, id] of store.listProxyCheckProfiles()) note(profileId, id);
   else for (const [profileId, profile] of store.listRosterFields()) note(profileId, profile.proxy && !profile.proxyError ? proxyId(profile.proxy) : undefined);
-  return { ok: true, profiles, saved: store.countPoolProxies(), marks, marked };
+  return { ok: true, profiles, countries, ips, working, saved: store.countPoolProxies(), marks, marked };
 }

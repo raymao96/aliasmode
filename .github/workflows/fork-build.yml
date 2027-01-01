@@ -168,16 +168,42 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ needs.checks.outputs.version }}
     steps:
+      - name: Check updater signing key availability
+        id: signing
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::TAURI_SIGNING_PRIVATE_KEY is not set; skipping updater signing and latest-macos*.json generation."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.signing.outputs.enabled == 'true'
+      - uses: oven-sh/setup-bun@v2
+        if: steps.signing.outputs.enabled == 'true'
+        with:
+          bun-version: 1.2.21
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.signing.outputs.enabled == 'true'
+        with:
+          toolchain: 1.89
+      - name: Install dependencies for updater signing
+        if: steps.signing.outputs.enabled == 'true'
+        run: bun install --frozen-lockfile
       - uses: actions/download-artifact@v4
         with:
           pattern: aliasmode-macos-*
           path: downloaded
           merge-multiple: true
-      - name: Create or update GitHub Release
+      - name: Prepare release assets and tag
+        id: meta
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p assets
+          mkdir -p assets manifests
           mv downloaded/AliasMode_* assets/
           cat downloaded/SHA256SUMS-macos-*.txt > assets/SHA256SUMS-macos.txt
           (cd assets && sha256sum --check --strict SHA256SUMS-macos.txt)
@@ -185,18 +211,100 @@ jobs:
           if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
             tag="${GITHUB_REF#refs/tags/}"
             title="AliasMode $tag (Fork)"
-            extra_flags=()
+            if [[ "$VERSION" == *-* ]]; then
+              prerelease="true"
+            else
+              prerelease="false"
+            fi
           else
             tag="fork-v${VERSION}-${GITHUB_RUN_NUMBER}"
             title="AliasMode v${VERSION} (Fork #${GITHUB_RUN_NUMBER})"
-            extra_flags=(--prerelease --target "$GITHUB_SHA")
+            prerelease="true"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+      - name: Sign update archives and generate macOS update manifests
+        if: steps.signing.outputs.enabled == 'true'
+        shell: bash
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          signed_arches=()
+          for arch in aarch64 x64; do
+            archive="assets/AliasMode_${VERSION}_${arch}.app.tar.gz"
+            if [[ -f "$archive" ]]; then
+              bunx tauri signer sign "$archive" > /dev/null
+              signed_arches+=("$arch")
+            fi
+          done
+          unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+
+          if [[ ${#signed_arches[@]} -eq 0 ]]; then
+            echo "::warning::No .app.tar.gz archives found to sign."
+            exit 0
           fi
 
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" assets/* --clobber
+          pubkey="$(jq -er .plugins.updater.pubkey src-tauri/tauri.conf.json)"
+          check=(cargo run --quiet --locked --manifest-path scripts/updater-signature-check/Cargo.toml --)
+          for arch in "${signed_arches[@]}"; do
+            archive="assets/AliasMode_${VERSION}_${arch}.app.tar.gz"
+            "${check[@]}" "$archive" "$archive.sig" "$pubkey"
+            # A changed archive must fail the same check.
+            cp "$archive" corrupt.tar.gz
+            printf 'x' | dd of=corrupt.tar.gz bs=1 seek=4096 conv=notrunc status=none
+            if "${check[@]}" corrupt.tar.gz "$archive.sig" "$pubkey"; then
+              echo "a changed archive passed the signature check"
+              exit 1
+            fi
+            rm corrupt.tar.gz
+
+            if [[ "$arch" == "aarch64" ]]; then
+              manifest_name="latest-macos.json"
+              target="darwin-aarch64"
+            else
+              manifest_name="latest-macos-x64.json"
+              target="darwin-x86_64"
+            fi
+            # Installed apps accept only a one-platform feed, so each Mac type has its own.
+            jq -n \
+              --arg version "$VERSION" \
+              --arg target "$target" \
+              --arg signature "$(cat "$archive.sig")" \
+              --arg url "https://github.com/$GH_REPO/releases/download/$TAG/AliasMode_${VERSION}_${arch}.app.tar.gz" \
+              '{version: $version, platforms: {($target): {url: $url, signature: $signature}}}' > "manifests/$manifest_name"
+          done
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          TITLE: ${{ steps.meta.outputs.title }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          extra_flags=()
+          if [[ "$PRERELEASE" == "true" ]]; then
+            extra_flags+=(--prerelease)
+          fi
+          if [[ "${GITHUB_REF:-}" != refs/tags/v* ]]; then
+            extra_flags+=(--target "$GITHUB_SHA")
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" assets/* --clobber
           else
-            gh release create "$tag" assets/* \
-              --title "$title" \
+            gh release create "$TAG" assets/* \
+              --title "$TITLE" \
               --notes "Built from \`${GITHUB_SHA}\` via Fork Build (macOS). Ad-hoc signed: after copying \`AliasMode.app\` to \`/Applications\`, run \`xattr -dr com.apple.quarantine /Applications/AliasMode.app\` if macOS Gatekeeper blocks first launch." \
               "${extra_flags[@]}"
+          fi
+
+          # Upload manifests last so installed apps never read a feed before its archive exists.
+          shopt -s nullglob
+          manifest_files=(manifests/latest-macos*.json)
+          if [[ ${#manifest_files[@]} -gt 0 ]]; then
+            gh release upload "$TAG" "${manifest_files[@]}" --clobber
           fi

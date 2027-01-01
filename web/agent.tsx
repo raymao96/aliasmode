@@ -396,7 +396,7 @@ export function AgentHost({ active, cloudMode, owner, wallet, draft, onReloadWal
   /** Text for the composer from "Ask agent" on the profile list; a new key starts a new chat with it. */
   draft: { text: string; key: number; send?: boolean };
   onReloadWallet: () => Promise<void>;
-  onUseCloud: () => void;
+  onUseCloud?: () => void;
   onOpenPage: () => void;
 }) {
   const { t } = useTranslation();
@@ -604,7 +604,7 @@ function AgentChat({ agent, compact, cloudMode, canTopUp, onAddFunds, onUseCloud
   cloudMode: boolean;
   canTopUp: boolean;
   onAddFunds: () => void;
-  onUseCloud: () => void;
+  onUseCloud?: () => void;
   onOpenSecrets: () => void;
 }) {
   const { t, language } = useTranslation();
@@ -702,12 +702,20 @@ function AgentChat({ agent, compact, cloudMode, canTopUp, onAddFunds, onUseCloud
   const cloudCard = needsCloud && <div className="agent-notice">
     <span className="agent-notice-icon"><Glyph name="sparkle" /></span>
     <div className="agent-notice-body">
-      <strong>{t("Get free AI credits every month")}</strong>
-      <p>{t("Sign in to AliasMode Cloud to get free monthly AI credits for the agent, or use your own AI API.")}</p>
-      <div className="agent-notice-actions">
-        <button type="button" className="btn primary sm" onClick={onUseCloud}>{t("Sign in to AliasMode Cloud")}</button>
-        <button type="button" className="btn sm" onClick={() => setModelOpen(true)}>{t("Use my own AI API")}</button>
-      </div>
+      {onUseCloud ? <>
+        <strong>{t("Get free AI credits every month")}</strong>
+        <p>{t("Sign in to AliasMode Cloud to get free monthly AI credits for the agent, or use your own AI API.")}</p>
+        <div className="agent-notice-actions">
+          <button type="button" className="btn primary sm" onClick={onUseCloud}>{t("Sign in to AliasMode Cloud")}</button>
+          <button type="button" className="btn sm" onClick={() => setModelOpen(true)}>{t("Use my own AI API")}</button>
+        </div>
+      </> : <>
+        <strong>{t("Your own AI API")}</strong>
+        <p>{t("Use your key from OpenAI, Claude, Gemini and others, or a model on your computer.")}</p>
+        <div className="agent-notice-actions">
+          <button type="button" className="btn primary sm" onClick={() => setModelOpen(true)}>{t("Use my own AI API")}</button>
+        </div>
+      </>}
     </div>
   </div>;
 

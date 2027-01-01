@@ -1,9 +1,11 @@
 export const THEME_KEY = "aliasmode.shell.theme";
 
-export type ThemeChoice = "system" | "light" | "dark";
+export type ThemeChoice = "twilight" | "nordic";
 
-function validTheme(value: string | null | undefined): value is ThemeChoice {
-  return value === "system" || value === "light" || value === "dark";
+function normalizeTheme(value: string | null | undefined): ThemeChoice | null {
+  if (value === "twilight" || value === "dark") return "twilight";
+  if (value === "nordic" || value === "light" || value === "system") return "nordic";
+  return null;
 }
 
 export function readThemeChoice(cookieHeader: string, stored: string | null): ThemeChoice {
@@ -11,10 +13,10 @@ export function readThemeChoice(cookieHeader: string, stored: string | null): Th
   for (const part of cookieHeader.split(";")) {
     const cookie = part.trim();
     if (!cookie.startsWith(prefix)) continue;
-    const value = cookie.slice(prefix.length);
-    if (validTheme(value)) return value;
+    const value = normalizeTheme(cookie.slice(prefix.length));
+    if (value) return value;
   }
-  return validTheme(stored) ? stored : "light";
+  return normalizeTheme(stored) ?? "twilight";
 }
 
 export function themeCookie(choice: ThemeChoice): string {

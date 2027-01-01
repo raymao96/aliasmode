@@ -58,6 +58,12 @@ export interface SavedProxyView {
 export interface ProxyHealth {
   ok: true;
   profiles: Record<string, { status: "failed" | "unstable"; reason?: string; proxy: string; checkedAt: number }>;
+  /** Exit country code for profiles whose proxy succeeded its last check. */
+  countries?: Record<string, string>;
+  /** Exit IP address for profiles whose proxy succeeded its last check. */
+  ips?: Record<string, string>;
+  /** Profile IDs whose proxy succeeded its last check. */
+  working?: string[];
   /** Saved proxies that no profile uses. */
   saved: number;
   /** What to show on a proxy, by proxy ID. */

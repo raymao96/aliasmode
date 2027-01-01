@@ -476,3 +476,27 @@ test("Change IP sends the link's login as a header, only to the host of the link
     expect(failed).not.toContain("us%40er");
   } finally { await provider.stop(true); await other.stop(true); }
 });
+
+test("proxy-health includes exit countries only after a successful check", async () => {
+  const { store, request, options, launcher } = setup();
+  const health = async () => (await handleUiRequest(new Request("http://localhost/ui/api/proxy-health"), launcher, store, null, options))!.json();
+  // Before any check, no country badge, exit IP, or working status is reported.
+  const before = await health();
+  expect(before.countries).toEqual({});
+  expect(before.ips).toEqual({});
+  expect(before.working).toEqual([]);
+  // After a successful check, the exit country, exit IP, and working status are returned for every profile on that proxy.
+  options.proxyCheck = async () => ({ status: "working", attempts: 3, successes: 3, ip: "203.0.113.1", country: "DE" });
+  await events(await request("check", { scope: { all: true } }));
+  const ok = await health();
+  expect(ok.countries).toEqual({ p1: "DE", p2: "DE" });
+  expect(ok.ips).toEqual({ p1: "203.0.113.1", p2: "203.0.113.1" });
+  expect(ok.working).toEqual(["p1", "p2"]);
+  // If a later check fails, the country, exit IP, and working status are no longer shown.
+  options.proxyCheck = async () => ({ status: "failed", attempts: 3, successes: 0, reason: "timeout" });
+  await events(await request("check", { scope: { all: true } }));
+  const failed = await health();
+  expect(failed.countries).toEqual({});
+  expect(failed.ips).toEqual({});
+  expect(failed.working).toEqual([]);
+});

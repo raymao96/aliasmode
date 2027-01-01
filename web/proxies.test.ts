@@ -297,15 +297,15 @@ test("the desktop shell accepts every proxy offer link the dashboard can build",
   const accepted = /^https:\/\/nobleproxy\.com\/t\/aliasmode\?(?:src|qty|lang)=[A-Za-z0-9-]{1,32}(?:&(?:src|qty|lang)=[A-Za-z0-9-]{1,32})*$/;
 
   const sources = await Promise.all(
-    ["app.tsx", "proxies.tsx", "proxy-offer.tsx"].map((file) => Bun.file(new URL(`./${file}`, import.meta.url)).text()),
+    ["app.tsx", "proxies.tsx"].map((file) => Bun.file(new URL(`./${file}`, import.meta.url)).text()),
   );
   const placements = new Set<ProxySrc>();
   for (const match of sources.join("\n").matchAll(/placement=("[^"]+"|\{[^}]+\})|proxyOfferUrl\(("[^"]+")/g)) {
     for (const literal of (match[1] ?? match[2])!.matchAll(/"([^"]+)"/g)) placements.add(literal[1] as ProxySrc);
   }
-  expect(placements.size).toBeGreaterThan(4);
-  for (const placement of placements) {
-    expect(PROXY_SRC).toContain(placement);
+  expect(placements.size).toBe(0);
+  // Ensure the helper itself still only builds URLs accepted by the desktop shell whitelist.
+  for (const placement of PROXY_SRC) {
     for (const language of Object.keys(catalogs)) {
       for (const quantity of [0, 1, 1000]) expect(proxyOfferUrl(placement, language, quantity)).toMatch(accepted);
     }

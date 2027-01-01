@@ -900,18 +900,16 @@ test("My proxies without any order shows one calm empty state; owners get a Buy 
   expect(member).not.toContain('class="btn primary">Buy proxies</button>');
 });
 
-test("Local mode shows the proxy list under the NobleProxy link", () => {
+test("Local mode shows the proxy list without the NobleProxy referral card", () => {
   const local = render(<ProxiesPage active groups={["", "Team"]} onChanged={noop} profilesWithoutProxy={3} />);
-  expect(local.indexOf('class="tools-panel proxy-list"')).toBeGreaterThan(local.indexOf('class="proxy-referral"'));
-  expect(local).toContain('href="https://nobleproxy.com/t/aliasmode?src=proxies-no-proxy&amp;qty=3"');
-  expect(local).toContain("3 profiles have no proxy");
+  expect(local).toContain('class="tools-panel proxy-list"');
+  expect(local).not.toContain('class="proxy-referral"');
+  expect(local).not.toContain("nobleproxy.com");
   expect(local).not.toContain("store-page");
   expect(local).not.toContain("Proxy tools<");
-  // One NobleProxy card, also with no profile missing a proxy.
-  expect(local.match(/class="proxy-referral"/g)).toHaveLength(1);
   const allSet = render(<ProxiesPage active groups={[""]} onChanged={noop} profilesWithoutProxy={0} />);
-  expect(allSet.match(/class="proxy-referral"/g)).toHaveLength(1);
-  expect(allSet).toContain("src=proxies-check");
+  expect(allSet).not.toContain('class="proxy-referral"');
+  expect(allSet).not.toContain("nobleproxy.com");
 });
 
 test("the sidebar has one Proxies item and no Wallet or Logs item; logs open from Settings", async () => {
@@ -989,7 +987,7 @@ test("Cloud link mode: the Buy tab links to NobleProxy, the wallet stays, and th
   const app = await Bun.file(new URL("./app.tsx", import.meta.url)).text();
   expect(app).toContain('const storeSells = !!storeSnapshot && storeSnapshot.wallet.proxyStoreMode !== "link";');
   expect(app).toContain("<ProxyStoreContext.Provider value={storeSells ? openStore : null}>");
-  expect(app).toContain("wallet={storeSnapshot?.wallet ?? null}");
+  expect(app).not.toContain("wallet={storeSnapshot?.wallet ?? null}");
 });
 
 test("the Buy tab view and the app's entry points record their src (wiring in the page and the app)", async () => {
@@ -999,15 +997,12 @@ test("the Buy tab view and the app's entry points record their src (wiring in th
   expect(store).toContain('const shopShown = sellsProxies && active && tab === "buy" && owner && !!state.catalog;');
   expect(store).toContain('useEffect(() => { if (shopShown) trackStoreEvent("store_view", src); }, [shopShown, src, entryKey]);');
   expect(store).toContain("onDone={() => { onBuyMore?.(); setOutcome(null); }}");
-  // entry_click: one function records every way in and makes it the store's src.
-  expect(app).toContain('trackStoreEvent("entry_click", src);\n    setStoreEntry((current) => ({ src, key: current.key + 1 }));');
-  expect(app).toContain("const openStore = useCallback((quantity: number, src: ProxySrc) => {\n    enterStore(src);");
-  expect(app).toContain('onClick={() => openStore(0, "sidebar-cart")}><CartIcon /></button>');
-  expect(app).toContain('if (storeSnapshot) { if (storeSells) enterStore("proxies-tab"); void cloudStore.reload(); }');
-  expect(app).toContain('active={view === "proxies"} src={storeEntry.src} entryKey={storeEntry.key}\n            onEnter={enterStore}');
-  // Events go to Cloud only while the Cloud store is available; Local mode keeps the NobleProxy link.
+  // Local ad-free app keeps store events gated behind storeSells and removes the sidebar cart/ad entry points.
   expect(app).toContain("useStoreEvents(storeSells);");
-  expect(app).toContain('href={proxyOfferUrl("sidebar-cart", language)}');
+  expect(app).toContain('trackStoreEvent("entry_click", src);');
+  expect(app).toContain("const openStore = useCallback((_quantity: number, src: ProxySrc) => {\n    enterStore(src);");
+  expect(app).not.toContain('sidebar-cart');
+  expect(app).not.toContain('proxyOfferUrl(');
 });
 
 test("Buy records pay_click with the opening src, and the purchase sends that src to Cloud", async () => {
