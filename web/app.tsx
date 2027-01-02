@@ -124,6 +124,7 @@ import {
   closeProfile,
   moveProfileToChromium,
   saveNoProxyReminderOff,
+  saveBlockLaunchOnDeadProxy,
   restartProfile,
   raiseProfile,
   fetchSync,
@@ -3225,6 +3226,16 @@ function App() {
       setServicesSettingErr(error instanceof Error ? error.message : String(error));
     }
   };
+  const toggleBlockDeadProxy = async (enabled: boolean) => {
+    setServicesSettingErr("");
+    setAppMode((current) => current ? { ...current, blockLaunchOnDeadProxy: enabled } : current);
+    try {
+      await saveBlockLaunchOnDeadProxy(enabled);
+    } catch (error) {
+      setAppMode((current) => current ? { ...current, blockLaunchOnDeadProxy: !enabled } : current);
+      setServicesSettingErr(error instanceof Error ? error.message : String(error));
+    }
+  };
   const toggleSidebar = () =>
     setSidebarCollapsed((collapsed) => {
       writeSetting(SIDEBAR_KEY, collapsed ? "0" : "1");
@@ -3385,6 +3396,7 @@ function App() {
       setActionErr(String(e));
     } finally {
       endRow(id, action);
+      if (kind === "opening" && proxyToolsReady) void loadProxyHealth();
     }
   };
 
@@ -5119,7 +5131,7 @@ function App() {
       {(actionErr ?? connErr) && (
         <div className="error floating" role="alert">
           <Icon name="alert" />
-          <span>{actionErr ?? connErr}</span>
+          <span>{t((actionErr ?? connErr)!)}</span>
           <button className="dismiss" aria-label={t("Dismiss error")} onClick={() => { setActionErr(null); setConnErr(null); }}>
             <Icon name="close" className="sm" />
           </button>
@@ -5931,6 +5943,10 @@ function App() {
               {appMode && <label className="extchk">
                 <input type="checkbox" checked={!appMode.noProxyReminderOff} onChange={(event) => void showNoProxyReminder(event.target.checked)} />
                 <span>{t("Remind me before a profile without a proxy opens")}</span>
+              </label>}
+              {appMode && !appMode.legacyRemote && <label className="extchk">
+                <input type="checkbox" checked={appMode.blockLaunchOnDeadProxy === true} onChange={(event) => void toggleBlockDeadProxy(event.target.checked)} />
+                <span>{t("Block opening a profile when its proxy is unreachable")}</span>
               </label>}
               {servicesSettingErr && <p className="modal-err" role="alert">{t(servicesSettingErr)}</p>}
             </div>

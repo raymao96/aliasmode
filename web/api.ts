@@ -147,6 +147,7 @@ export interface AppModeConfig {
   servicesHidden?: boolean;
   ipCheckOff?: boolean;
   noProxyReminderOff?: boolean;
+  blockLaunchOnDeadProxy?: boolean;
   restartRequired?: boolean;
   legacyRemote?: boolean;
   /** Set when this host runs every Chromium profile on one runtime, so there is no version to choose. */
@@ -218,6 +219,17 @@ export async function saveNoProxyReminderOff(off: boolean): Promise<void> {
   });
   const body = await apiJson(response, path);
   if (!response.ok || body.ok !== true) throw new Error(body.error || "Could not save the proxy reminder setting");
+}
+
+export async function saveBlockLaunchOnDeadProxy(enabled: boolean): Promise<void> {
+  const path = "/ui/api/block-dead-proxy";
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+  const body = await apiJson(response, path);
+  if (!response.ok || body.ok !== true) throw new Error(body.error || "Could not save the dead-proxy block setting");
 }
 
 export async function saveServicesHidden(hidden: boolean): Promise<void> {

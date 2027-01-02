@@ -1563,6 +1563,8 @@
   "Continue without proxy": "不使用代理繼續",
   "Add proxy": "新增代理",
   "Remind me before a profile without a proxy opens": "開啟未設定代理的設定檔前提醒我",
+  "Block opening a profile when its proxy is unreachable": "代理不通時拒絕開啟設定檔",
+  "This profile's proxy is unreachable. Check or fix the proxy, or turn off the dead-proxy launch block in Settings.": "此設定檔的代理無法連線。請檢查或修復代理，或在設定中關閉「代理不通時拒絕開啟設定檔」。",
   "Move to AliasMode Chromium": "移轉到 AliasMode Chromium",
   "Move to AliasMode Chromium ({count})": "移轉到 AliasMode Chromium（{count}）",
   "Moved to AliasMode Chromium: {count}": "已移轉到 AliasMode Chromium：{count}",

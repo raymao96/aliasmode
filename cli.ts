@@ -394,6 +394,7 @@ function makeLauncher(
   ensureSearchProvider = ensureDuckDuckGoDefault,
   // Local and Cloud profiles share one downloaded Chromium 159 runtime.
   chromiumRuntimeRoot?: string,
+  blockLaunchOnDeadProxy?: () => boolean,
 ): Launcher {
   const unsafeCanary = has(rest, "unsafe-disable-identity-gates");
   // Chrome will not start as root with its sandbox on, and Docker runs as root by default.
@@ -405,6 +406,7 @@ function makeLauncher(
     autofill,
     dataRoot: defaultDataRoot,
     ...(chromiumRuntimeRoot ? { chromiumRuntimeRoot } : {}),
+    ...(blockLaunchOnDeadProxy ? { blockLaunchOnDeadProxy } : {}),
     headless: has(rest, "headless"),
     // Explicit canary-only escape hatch for constrained test hosts where a
     // full browser identity probe cannot complete. Never enable in production.
@@ -2896,7 +2898,7 @@ async function main() {
       // stale crash row rejects startup before it can be proven dead.
       console.log(`${configuredMode.mode} mode: preparing browser recovery`);
       console.log("startup: initializing autofill bridge");
-      const launcher = makeLauncher(store, rest, savedMode.mode === "cloud", profileDataRoot, undefined, paths.runtimes);
+      const launcher = makeLauncher(store, rest, savedMode.mode === "cloud", profileDataRoot, undefined, paths.runtimes, () => appConfig.read().blockLaunchOnDeadProxy === true);
       console.log(`startup: checking ${store.listLaunches().length} saved browser process(es)`);
       await launcher.reconcileOrphans();
       if (savedMode.mode !== "cloud") {
@@ -3018,7 +3020,7 @@ async function main() {
     }
     case "serve": {
       const store = new ProfileStore(dbPath);
-      const launcher = makeLauncher(store, rest, savedMode.mode === "cloud", profileDataRoot, undefined, paths.runtimes);
+      const launcher = makeLauncher(store, rest, savedMode.mode === "cloud", profileDataRoot, undefined, paths.runtimes, () => appConfig.read().blockLaunchOnDeadProxy === true);
       await launcher.reconcileOrphans();
       if (savedMode.mode !== "cloud") await launcher.certifySurvivors();
       const cloudBrowser = makeCloudBrowser(launcher, store, cloudConnection, pendingSync);

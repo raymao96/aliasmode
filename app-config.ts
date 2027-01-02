@@ -15,6 +15,8 @@ export interface AppConfig {
   ipCheckOff?: boolean;
   /** Set when the user turned off the reminder before a profile without a proxy opens. */
   noProxyReminderOff?: boolean;
+  /** Set when the user requires a working proxy check before launching a proxied profile. */
+  blockLaunchOnDeadProxy?: boolean;
 }
 
 const DEFAULT_CONFIG: AppConfig = {
@@ -52,6 +54,7 @@ export function parseAppConfig(value: unknown): AppConfig {
     ...(raw.servicesHidden === true ? { servicesHidden: true } : {}),
     ...(raw.ipCheckOff === true ? { ipCheckOff: true } : {}),
     ...(raw.noProxyReminderOff === true ? { noProxyReminderOff: true } : {}),
+    ...(raw.blockLaunchOnDeadProxy === true ? { blockLaunchOnDeadProxy: true } : {}),
   };
 }
 

@@ -1563,6 +1563,8 @@
   "Continue without proxy": "Продолжить без прокси",
   "Add proxy": "Добавить прокси",
   "Remind me before a profile without a proxy opens": "Напоминать перед открытием профиля без прокси",
+  "Block opening a profile when its proxy is unreachable": "Запрещать открытие профиля, если его прокси недоступен",
+  "This profile's proxy is unreachable. Check or fix the proxy, or turn off the dead-proxy launch block in Settings.": "Прокси этого профиля недоступен. Проверьте или исправьте прокси либо отключите блокировку запуска в Настройках.",
   "Move to AliasMode Chromium": "Перенести в AliasMode Chromium",
   "Move to AliasMode Chromium ({count})": "Перенести в AliasMode Chromium ({count})",
   "Moved to AliasMode Chromium: {count}": "Перенесено в AliasMode Chromium: {count}",

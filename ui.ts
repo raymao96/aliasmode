@@ -1127,6 +1127,16 @@ export async function handleUiRequest(
     return noStoreJson({ ok: true, off: config.noProxyReminderOff === true });
   }
 
+  if (pathname === "/ui/api/block-dead-proxy" && req.method === "POST") {
+    const rejected = rejectUntrustedJsonMutation(req);
+    if (rejected) return rejected;
+    if (!options.appConfig) return noStoreJson({ ok: false, error: "app configuration is unavailable" }, 503);
+    const body = (await req.json().catch(() => ({}))) as { enabled?: unknown };
+    if (typeof body.enabled !== "boolean") return noStoreJson({ ok: false, error: "enabled must be true or false" }, 400);
+    const config = options.appConfig.write({ ...options.appConfig.read(), blockLaunchOnDeadProxy: body.enabled });
+    return noStoreJson({ ok: true, enabled: config.blockLaunchOnDeadProxy === true });
+  }
+
   if (pathname === "/ui/api/ip-check" && req.method === "POST") {
     const rejected = rejectUntrustedJsonMutation(req);
     if (rejected) return rejected;

@@ -3345,6 +3345,23 @@ test("the reminder for profiles without a proxy stays off once the user turned i
   s.close();
 });
 
+test("blocking launch on unreachable proxy persists through app-mode", async () => {
+  const s = store();
+  const appConfig = new AppConfigStore(join(mkdtempSync(join(tmpdir(), "aliasmode-ui-block-proxy-")), "config.json"));
+  appConfig.setMode("local");
+  const toggle = (value: unknown, type = "application/json") => handleUiRequest(new Request("http://x/ui/api/block-dead-proxy", {
+    method: "POST", headers: { "content-type": type }, body: JSON.stringify({ enabled: value }),
+  }), {} as any, s, null, { appConfig });
+  expect((await toggle(true, "text/plain"))!.status).toBe(415);
+  expect((await toggle("yes"))!.status).toBe(400);
+  expect(await (await toggle(true))!.json()).toEqual({ ok: true, enabled: true });
+  const mode = await handleUiRequest(new Request("http://x/ui/api/app-mode"), {} as any, s, null, { appConfig });
+  expect((await mode!.json()).blockLaunchOnDeadProxy).toBe(true);
+  expect(await (await toggle(false))!.json()).toEqual({ ok: true, enabled: false });
+  expect(appConfig.read().blockLaunchOnDeadProxy).toBeUndefined();
+  s.close();
+});
+
 test("app mode API keeps restart-required state across dashboard reloads", async () => {
   const s = store();
   const root = mkdtempSync(join(tmpdir(), "aliasmode-ui-config-"));

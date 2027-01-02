@@ -61,13 +61,13 @@ jobs:
           arch="${{ inputs.arch || 'aarch64' }}"
           case "$arch" in
             aarch64)
-              matrix='[{"arch":"aarch64","runner":"macos-15","artifact":"aliasmode-macos-arm64"}]'
+              matrix='[{"arch":"aarch64","runner":"macos-latest","artifact":"aliasmode-macos-arm64"}]'
               ;;
             x64)
               matrix='[{"arch":"x64","runner":"macos-15-intel","artifact":"aliasmode-macos-x64"}]'
               ;;
             both)
-              matrix='[{"arch":"aarch64","runner":"macos-15","artifact":"aliasmode-macos-arm64"},{"arch":"x64","runner":"macos-15-intel","artifact":"aliasmode-macos-x64"}]'
+              matrix='[{"arch":"aarch64","runner":"macos-latest","artifact":"aliasmode-macos-arm64"},{"arch":"x64","runner":"macos-15-intel","artifact":"aliasmode-macos-x64"}]'
               ;;
             *)
               echo "Unsupported arch: $arch"

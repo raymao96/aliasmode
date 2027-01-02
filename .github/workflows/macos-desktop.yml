@@ -30,7 +30,7 @@ jobs:
       matrix:
         include:
           # arch is the file name part of the release files, as Tauri names a .dmg.
-          - { arch: aarch64, runner: macos-15, artifact: aliasmode-macos-arm64, chrome: AliasMode Chromium }
+          - { arch: aarch64, runner: macos-latest, artifact: aliasmode-macos-arm64, chrome: AliasMode Chromium }
           # New Chrome profiles on an Intel Mac use AliasMode Chromium too; CloakBrowser opens only existing ones.
           # TODO-PIN-FINAL: this leg needs the published Intel Mac build pinned in aliasmode-chromium.ts.
           - { arch: x64, runner: macos-15-intel, artifact: aliasmode-macos-x64, chrome: AliasMode Chromium }
@@ -433,7 +433,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: aarch64, runner: macos-15, feed: latest-macos.json, target: darwin-aarch64 }
+          - { arch: aarch64, runner: macos-latest, feed: latest-macos.json, target: darwin-aarch64 }
           - { arch: x64, runner: macos-15-intel, feed: latest-macos-x64.json, target: darwin-x86_64 }
     env:
       ARCH: ${{ matrix.arch }}

@@ -35,6 +35,7 @@ import type { CookieRecord, LaunchInfo, LaunchPersona, Profile, ProxySpec } from
 import { cookiesForEngine } from "./parse.ts";
 import type { ProfileStore } from "./store.ts";
 import { lookupProxyExitLocation, profileGeolocation, type ExitLocation, type ProfileGeolocation } from "./geoip.ts";
+import { checkProxy as runProxyCheck, type ProxyCheckResult } from "./proxy-check.ts";
 import { proxyId } from "./proxy-pool.ts";
 import { canonicalTimezone, localeAfterProxyExit } from "./profile-locale.ts";
 import type { AutofillBridge } from "./autofill-bridge.ts";
@@ -269,6 +270,7 @@ const PREFLIGHT_GUIDANCE = {
   firefox_setup: "Firefox runtime approval is missing or invalid. Run bun cli.ts setup, then restart AliasMode.",
   proxy_invalid: "Saved proxy settings are invalid. Edit or clear this profile's proxy.",
   proxy_https_auth: "Authenticated HTTPS proxies are unsupported. Use HTTP or SOCKS5.",
+  proxy_unreachable: "This profile's proxy is unreachable. Check or fix the proxy, or turn off the dead-proxy launch block in Settings.",
   persona_mobile: "This profile has a mobile user agent. Use a desktop browser profile.",
   persona_unsupported: "This profile's user agent has no recognized desktop platform. Check its saved browser identity.",
   firefox_configuration: "The saved Firefox configuration is missing or incompatible with this runtime. Use a matching AliasMode runtime and profile export.",
@@ -682,6 +684,10 @@ export interface LauncherOptions {
    * timezone and WebRTC as they were. Defaults to a short lookup through the proxy; tests inject it.
    */
   lookupExitLocation?: (proxy: ProxySpec) => Promise<ExitLocation | null>;
+  /** Live proxy connectivity check used when blockLaunchOnDeadProxy is enabled; tests inject it. */
+  checkProxy?: (proxy: ProxySpec) => Promise<ProxyCheckResult>;
+  /** When returning true, refuse to launch a proxied profile if the live proxy check does not pass. */
+  blockLaunchOnDeadProxy?: () => boolean;
   readSession?: typeof readSessionInSubprocess;
   applySession?: typeof applySessionToEndpoint;
   /** Budget for the graceful close above before falling through to the force-kill. */
@@ -986,6 +992,8 @@ export class Launcher {
   private ensureSearchProviderFn?: SearchProviderEnsurer;
   private captureFingerprintFn: (ws: string) => Promise<FingerprintSample | null>;
   private lookupExitLocationFn?: (proxy: ProxySpec) => Promise<ExitLocation | null>;
+  private checkProxyFn: (proxy: ProxySpec) => Promise<ProxyCheckResult>;
+  private blockLaunchOnDeadProxyFn?: () => boolean;
   private readSessionFn: typeof readSessionInSubprocess;
   private applySessionFn: typeof applySessionToEndpoint;
   private navigateFn: LaunchNavigator;
@@ -1110,6 +1118,8 @@ export class Launcher {
     this.ensureSearchProviderFn = opts.ensureSearchProvider;
     this.captureFingerprintFn = opts.captureFingerprint ?? ((ws) => captureFingerprint(ws));
     this.lookupExitLocationFn = opts.lookupExitLocation ?? (this.unsafeDisableIdentityGates ? undefined : (proxy) => lookupProxyExitLocation(proxy));
+    this.checkProxyFn = opts.checkProxy ?? ((proxy) => runProxyCheck(proxy));
+    this.blockLaunchOnDeadProxyFn = opts.blockLaunchOnDeadProxy;
     this.readSessionFn = opts.readSession ?? readSessionInSubprocess;
     this.applySessionFn = opts.applySession ?? applySessionToEndpoint;
     this.navigateFn = opts.navigate ?? defaultNavigate;
@@ -2259,6 +2269,30 @@ export class Launcher {
     const earlyBinary = profile.engine === "firefox" ? undefined : this.verifyConfiguredBinary(false, binaryKind(profile));
     earlyBinary?.catch(() => {});
     const proxy = profile.proxy;
+    const requireReachableProxy = !!proxy && this.blockLaunchOnDeadProxyFn?.() === true;
+    if (requireReachableProxy && (proxy.type === "http" || proxy.type === "socks5")) {
+      const liveCheck = await cancel.race(this.checkProxyFn(proxy).catch((): ProxyCheckResult => ({
+        status: "failed",
+        attempts: 1,
+        successes: 0,
+        reason: "connection_failed",
+      })));
+      if (liveCheck.status === "working" || liveCheck.status === "unstable" || liveCheck.status === "failed") {
+        const id = proxyId(proxy);
+        this.store.saveProxyCheck(id, {
+          status: liveCheck.status,
+          checkedAt: Date.now(),
+          ...(liveCheck.reason ? { reason: liveCheck.reason } : {}),
+          ...(liveCheck.ip ? { ip: liveCheck.ip } : {}),
+          ...(liveCheck.country ? { country: liveCheck.country } : {}),
+        });
+        this.store.setProxyCheckProfile(profileId, id);
+      }
+      if (liveCheck.status !== "working") {
+        this.log(`${profileId}: refusing launch because live proxy check returned ${liveCheck.status}${liveCheck.reason ? ` (${liveCheck.reason})` : ""}`);
+        throw new BrowserLaunchError("preflight", "proxy_unreachable");
+      }
+    }
     const lookupExit = () => proxy && this.lookupExitLocationFn ? this.lookupExitLocationFn(proxy).catch(() => null) : Promise.resolve(null);
     let exit = await cancel.race(lookupExit());
     const savedTimezone = canonicalTimezone(profile.timezone);
@@ -2267,7 +2301,11 @@ export class Launcher {
     // Without the exit IP, WebRTC behind the proxy finds no address at all, which a real browser
     // never shows, and a timezone that is still this computer's would show next to the proxy's IP.
     // A slow lookup gets more time through the proxy; a failed one is asked again after a minute.
-    if ((needsExitIp && !exit?.ip) || (needsExitTimezone && !exit?.timezone)) exit = await cancel.race(lookupExit());
+    if (((needsExitIp || requireReachableProxy) && !exit?.ip) || (needsExitTimezone && !exit?.timezone)) exit = await cancel.race(lookupExit());
+    if (requireReachableProxy && proxy.type !== "http" && proxy.type !== "socks5" && !exit?.ip) {
+      this.log(`${profileId}: refusing launch because proxy is unreachable`);
+      throw new BrowserLaunchError("preflight", "proxy_unreachable");
+    }
     if (proxy && exit?.country) {
       this.store.noteProxyExit(proxyId(proxy), exit);
       this.store.setProxyCheckProfile(profileId, proxyId(proxy));

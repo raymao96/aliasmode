@@ -73,6 +73,10 @@ permissions:
   actions: read
   contents: read
 
+concurrency:
+  group: firefox-compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
 # The aliasmode/aliasmode-firefox build.yml run under test (release aliasmode-runtime-159.0-beta.43-r3).
 # The macOS and Linux jobs install the archive of the release that the app pins; its archives are
 # that run's archives, without fonts of other operating systems (the app downloads font packs).
@@ -271,7 +275,7 @@ jobs:
             architecture: x86_64
             archive: aliasmode-159.0-beta.43-lin.x86_64.zip
           - name: macOS arm64
-            runner: macos-15
+            runner: macos-latest
             platform: darwin
             architecture: arm64
             archive: aliasmode-159.0-beta.43-mac.arm64.zip
